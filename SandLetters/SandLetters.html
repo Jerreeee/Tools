@@ -1,0 +1,837 @@
+<title>Middelkerke Sand Letters</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600&family=Archivo+Narrow:wght@600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+
+<style>
+:root{
+  --bg:#E4E8E3; --surface:#F1F4EF; --surface-2:#D8DDD5; --sunk:#CDD4CA;
+  --ink:#16232A; --ink-2:#485A61; --ink-3:#74868C; --line:#C2CABF;
+  --accent:#C4711A; --accent-ink:#8A4D08;
+  --sea:#2E5C6E; --good:#3F7A5E; --warn:#9A6B12; --bad:#8C4A3C;
+  --shadow-card:0 1px 2px rgba(20,35,40,.06),0 8px 24px -12px rgba(20,35,40,.18);
+  --scene-sky-1:#BFD4DC; --scene-sky-2:#E4DCC9; --scene-sea:#3A6274; --scene-sea-2:#2A4B5C;
+  --scene-sand:#DCC79E; --scene-sand-far:#CFB88F; --scene-shade:#A79C86;
+  --scene-ridge:#F8EFD9; --scene-ridge-dark:#BFA87E; --scene-cast:#9E8B66;
+  --scene-line:#6E6045;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0E171C; --surface:#16232A; --surface-2:#1D2F37; --sunk:#0A1216;
+    --ink:#E2E9E5; --ink-2:#9AAEB2; --ink-3:#6B7F85; --line:#2A3E46;
+    --accent:#E0993D; --accent-ink:#F0B968;
+    --sea:#4E8298; --good:#5FA47F; --warn:#C69A3E; --bad:#C4705C;
+    --shadow-card:0 1px 2px rgba(0,0,0,.4),0 8px 24px -12px rgba(0,0,0,.6);
+    --scene-sky-1:#33505E; --scene-sky-2:#6B5C46; --scene-sea:#254859; --scene-sea-2:#183341;
+    --scene-sand:#A08C64; --scene-sand-far:#8E7C58; --scene-shade:#5E5642;
+    --scene-ridge:#EFE0BC; --scene-ridge-dark:#8E7B54; --scene-cast:#63583E;
+    --scene-line:#D8C79C;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0E171C; --surface:#16232A; --surface-2:#1D2F37; --sunk:#0A1216;
+  --ink:#E2E9E5; --ink-2:#9AAEB2; --ink-3:#6B7F85; --line:#2A3E46;
+  --accent:#E0993D; --accent-ink:#F0B968;
+  --sea:#4E8298; --good:#5FA47F; --warn:#C69A3E; --bad:#C4705C;
+  --shadow-card:0 1px 2px rgba(0,0,0,.4),0 8px 24px -12px rgba(0,0,0,.6);
+  --scene-sky-1:#33505E; --scene-sky-2:#6B5C46; --scene-sea:#254859; --scene-sea-2:#183341;
+  --scene-sand:#A08C64; --scene-sand-far:#8E7C58; --scene-shade:#5E5642;
+  --scene-ridge:#EFE0BC; --scene-ridge-dark:#8E7B54; --scene-cast:#63583E;
+  --scene-line:#D8C79C;
+}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Archivo","Segoe UI",system-ui,sans-serif;font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+h1,h2{font-family:"Archivo Narrow","Archivo",system-ui,sans-serif;font-weight:700;margin:0;text-wrap:balance}
+.wrap{max-width:1320px;margin:0 auto;padding:28px 22px 64px}
+
+header.top{display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px 24px;padding-bottom:18px;border-bottom:2px solid var(--ink);margin-bottom:22px}
+header.top h1{font-size:clamp(30px,4.4vw,46px);line-height:.98;text-transform:uppercase;letter-spacing:-.01em}
+header.top .sub{color:var(--ink-2);max-width:56ch;font-size:14.5px;margin:8px 0 0}
+.stamp{margin-left:auto;text-align:right;font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);line-height:1.7;font-family:"IBM Plex Mono",monospace}
+
+.layout{display:grid;grid-template-columns:308px minmax(0,1fr);gap:22px;align-items:start}
+@media (max-width:940px){.layout{grid-template-columns:1fr}}
+.rail{display:flex;flex-direction:column;gap:14px;position:sticky;top:16px}
+@media (max-width:940px){.rail{position:static}}
+
+.card{background:var(--surface);border:1px solid var(--line);border-radius:3px;box-shadow:var(--shadow-card);overflow:hidden}
+.card > .head{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line)}
+.card > .head h2{font-size:13px;text-transform:uppercase;letter-spacing:.13em}
+.card > .head .note{margin-left:auto;font-size:11.5px;color:var(--ink-3);letter-spacing:.04em}
+.card > .body{padding:14px}
+.group{display:flex;flex-direction:column;gap:13px}
+
+.ctl label{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--ink-2);margin-bottom:5px}
+.ctl label b{font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;font-weight:500;font-size:13px;color:var(--ink)}
+.dim{color:var(--ink-3)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:20px;background:transparent;cursor:pointer;display:block;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:3px;background:var(--sunk);border-radius:2px}
+input[type=range]::-moz-range-track{height:3px;background:var(--sunk);border-radius:2px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;border-radius:50%;background:var(--accent);border:2px solid var(--surface);box-shadow:0 0 0 1px var(--accent);margin-top:-6px}
+input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:var(--accent);border:2px solid var(--surface);box-shadow:0 0 0 1px var(--accent)}
+input[type=range]:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:3px}
+input[type=text],input[type=date]{width:100%;padding:6px 8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:2px;font-family:"IBM Plex Mono",monospace;font-size:13px}
+input[type=text]{text-transform:uppercase;letter-spacing:.14em;font-weight:500}
+input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:2px;overflow:hidden}
+.seg button{font:inherit;font-size:12px;padding:4px 11px;background:var(--surface);color:var(--ink-2);border:0;cursor:pointer;letter-spacing:.04em}
+.seg button + button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--surface)}
+.seg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+
+.views{display:flex;flex-direction:column;gap:22px;min-width:0}
+canvas{display:block;width:100%;background:var(--sunk)}
+
+/* ---- the time bar, sitting right under the view ---- */
+.timebar{border-top:1px solid var(--line);background:var(--surface-2);padding:11px 14px 9px}
+.tbtop{display:flex;align-items:center;gap:13px;margin-bottom:9px}
+.play{flex:none;width:38px;height:38px;border-radius:50%;border:1px solid var(--accent);background:var(--accent);color:#fff;
+  cursor:pointer;display:grid;place-items:center;font-size:14px;line-height:1;padding:0}
+:root[data-theme="dark"] .play,:root:not([data-theme="light"]) .play{color:#12202A}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]) .play{color:#fff}}
+.play:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.clock{font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;font-size:29px;font-weight:500;line-height:1;letter-spacing:-.01em}
+.clocksub{font-size:11.5px;color:var(--ink-2);font-family:"IBM Plex Mono",monospace;margin-top:3px}
+.jumps{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.jump{font:inherit;font-size:11.5px;padding:4px 9px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);
+  border-radius:2px;cursor:pointer;letter-spacing:.03em;white-space:nowrap}
+.jump:hover{border-color:var(--accent);color:var(--accent-ink)}
+.jump:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.jump[disabled]{opacity:.4;cursor:default}
+.scrub{position:relative;cursor:ew-resize;touch-action:none}
+.scrub canvas{height:38px;border-radius:2px;background:transparent}
+.ticks{display:flex;justify-content:space-between;margin-top:2px;font-size:10.5px;color:var(--ink-3);font-family:"IBM Plex Mono",monospace}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:8px;font-size:11.5px;color:var(--ink-2)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:11px;height:11px;border-radius:2px;display:inline-block;flex:none}
+
+.readout{display:grid;grid-template-columns:repeat(auto-fit,minmax(116px,1fr));border-top:1px solid var(--line)}
+.readout .cell{padding:9px 13px;border-right:1px solid var(--line)}
+.readout .cell:last-child{border-right:0}
+.readout .k{font-size:10.5px;text-transform:uppercase;letter-spacing:.1em;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.readout .v{font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;font-size:17px;font-weight:500;line-height:1.35}
+.readout .v small{font-size:11px;font-weight:400;color:var(--ink-2);letter-spacing:0}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding:3px 9px;border-radius:2px;font-weight:600;font-family:"Archivo",sans-serif}
+.chip::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.chip.ok{color:var(--good);background:color-mix(in srgb,var(--good) 15%,transparent)}
+.chip.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 17%,transparent)}
+.chip.bad{color:var(--bad);background:color-mix(in srgb,var(--bad) 16%,transparent)}
+
+.grid2{display:grid;grid-template-columns:1fr;gap:22px}
+.foot{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);color:var(--ink-2);font-size:13.5px;max-width:74ch}
+.foot h2{font-size:12px;text-transform:uppercase;letter-spacing:.13em;color:var(--ink-3);margin:0 0 8px}
+.foot ul{margin:0;padding-left:18px}
+.foot li{margin-bottom:5px}
+.foot b{color:var(--ink);font-weight:600}
+/* phone: the clock and the four jump chips otherwise fight over one flex row,
+   and the header stamp gets squeezed against the right edge */
+@media (max-width:560px){
+  .wrap{padding:18px 14px 48px}
+  .stamp{margin-left:0;text-align:left}
+  .tbtop{flex-wrap:wrap;gap:11px}
+  .jumps{margin-left:0;width:100%;justify-content:flex-start}
+  .jump{flex:1 1 auto;text-align:center}
+  .card > .head{flex-wrap:wrap;row-gap:8px}
+  .card > .head .note{margin-left:0}
+  .readout .cell{padding:8px 11px}
+  .legend{gap:4px 12px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Sand letters,<br>Middelkerke</h1>
+      <p class="sub">Two names dug into the hard sand, read from a seventh-floor window. The shallow viewing angle squashes everything &mdash; this works out how big to dig, and when the shadows are right.</p>
+    </div>
+    <div class="stamp">51.185&deg;N &nbsp;2.820&deg;E<br><span id="stampDate">Sat 29 Aug 2026</span><br>CEST (UTC+2)</div>
+  </header>
+
+  <div class="layout">
+    <aside class="rail">
+      <section class="card">
+        <div class="head"><h2>The letters</h2></div>
+        <div class="body group">
+          <div class="two">
+            <div class="ctl"><label for="w1">Name 1</label><input type="text" id="w1" value="TOON" maxlength="9" spellcheck="false"></div>
+            <div class="ctl"><label for="w2">Name 2</label><input type="text" id="w2" value="ELKE" maxlength="9" spellcheck="false"></div>
+          </div>
+          <div class="ctl"><label for="H">Depth <span class="dim">into the beach</span> <b id="Hv"></b></label><input type="range" id="H" min="1" max="8" step="0.1" value="3"></div>
+          <div class="ctl"><label for="W">Width <span class="dim">along the shore</span> <b id="Wv"></b></label><input type="range" id="W" min="0.4" max="3" step="0.05" value="1.2"></div>
+          <div class="ctl"><label for="SW">Stroke width <b id="SWv"></b></label><input type="range" id="SW" min="5" max="50" step="1" value="20"></div>
+          <div class="ctl"><label for="RH">Sand ridge height <b id="RHv"></b></label><input type="range" id="RH" min="2" max="20" step="0.5" value="6"></div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="head"><h2>The window</h2></div>
+        <div class="body group">
+          <div class="ctl"><label for="D">Distance from the dijk <b id="Dv"></b></label><input type="range" id="D" min="40" max="250" step="5" value="100"></div>
+          <div class="ctl"><label for="ST">Storey <b id="STv"></b></label><input type="range" id="ST" min="0" max="15" step="1" value="7"></div>
+          <div class="ctl"><label for="DH">Dijk above the sand <b id="DHv"></b></label><input type="range" id="DH" min="0" max="8" step="0.25" value="3.5"></div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="head"><h2>The site</h2></div>
+        <div class="body group">
+          <div class="ctl"><label for="date">Date</label><input type="date" id="date" value="2026-08-29"></div>
+          <div class="ctl"><label for="CB">Coastline bearing <b id="CBv"></b></label><input type="range" id="CB" min="0" max="179" step="1" value="56"></div>
+          <p style="margin:0;font-size:12px;color:var(--ink-3);line-height:1.45">The coast at Middelkerke runs roughly ENE&ndash;WSW with the sea to the north-west. Nudge this if your stretch of dijk sits differently.</p>
+        </div>
+      </section>
+    </aside>
+
+    <div class="views">
+      <section class="card">
+        <div class="head">
+          <h2>From your window</h2>
+          <div class="note"><span class="seg">
+            <button id="btnFit" aria-pressed="true">Zoomed</button><button id="btnTrue" aria-pressed="false">True scale</button>
+          </span></div>
+        </div>
+        <canvas id="cView" height="420"></canvas>
+
+        <div class="timebar">
+          <div class="tbtop">
+            <button class="play" id="play" aria-label="Play the morning">&#9654;</button>
+            <div>
+              <div class="clock" id="clock">08:30</div>
+              <div class="clocksub" id="clocksub"></div>
+            </div>
+            <div class="jumps" id="jumps"></div>
+          </div>
+          <div class="scrub" id="scrub"><canvas id="cTime" height="38"></canvas></div>
+          <div class="ticks" id="tlTicks"></div>
+          <input type="range" id="T" min="330" max="720" step="1" value="510" aria-label="Time of morning">
+          <div class="legend">
+            <span><i style="background:var(--sea)"></i>beach still in the dijk&rsquo;s shadow</span>
+            <span><i style="background:var(--bad)"></i>shadows so long the letters bloat</span>
+            <span><i style="background:var(--accent)"></i>crisp &mdash; aim for this</span>
+            <span><i style="background:var(--scene-shade)"></i>sun too high, contrast fading</span>
+          </div>
+        </div>
+        <div class="readout" id="roView"></div>
+      </section>
+
+      <section class="card">
+        <div class="head"><h2>Sun &amp; shadow</h2><span class="note" id="bestNote"></span></div>
+        <div class="readout" id="roSun" style="border-top:0"></div>
+      </section>
+
+      <div class="grid2">
+        <section class="card">
+          <div class="head"><h2>Sight line</h2><span class="note">true scale, seen side-on</span></div>
+          <canvas id="cSide" height="230"></canvas>
+        </section>
+        <section class="card">
+          <div class="head"><h2>Dig template</h2><span class="note">looking straight down</span></div>
+          <canvas id="cPlan" height="330"></canvas>
+          <div class="readout" id="roDig"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <h2>Assumptions baked in</h2>
+    <ul>
+      <li>Eye height is <b>dijk + storey &times; 2.9 m + 1.5 m</b> standing. The building crest sits one floor above yours.</li>
+      <li>The berm is triangular &mdash; base = stroke width, height = ridge height, sand at <b>1600 kg/m&sup3;</b>. To raise it that high you scrape a trench each side about <b>half the ridge height</b> deep.</li>
+      <li>Digging rate <b>1.5 m of line per minute</b> for the two of you working together. Pacing out the grid is on top of that.</li>
+      <li>Sun position is the NOAA algorithm with refraction, for Middelkerke in CEST &mdash; good to well under a minute. The shadow directions depend on the coastline bearing you set.</li>
+      <li><b>True scale</b> shows a 55&deg; window &mdash; roughly what you take in at a glance. <b>Zoomed</b> crops in on the letters so you can judge the shapes; at that magnification the horizon sits far above the frame, so you see only sand around them.</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var RAD=Math.PI/180, DEG=180/Math.PI, TAU=Math.PI*2, P2=Math.PI/2;
+var LAT=51.185, LON=2.820, TZ=2, FLOOR=2.9, RHO=1600, DIGRATE=1.5;
+var T0=330, T1=720;
+
+function arc(cx,cy,rx,ry,a0,a1,n){n=n||26;var p=[],i,a;for(i=0;i<=n;i++){a=a0+(a1-a0)*i/n;p.push([cx+rx*Math.cos(a),cy+ry*Math.sin(a)]);}return p;}
+var GLYPH={
+ "A":[[[0,0],[0.5,1],[1,0]],[[0.16,0.34],[0.84,0.34]]],
+ "B":[[[0,0],[0,1]],arc(0,0.75,0.62,0.25,P2,-P2),arc(0,0.25,0.72,0.25,P2,-P2)],
+ "C":[arc(0.5,0.5,0.5,0.5,Math.PI/3,Math.PI*5/3)],
+ "D":[[[0,0],[0,1]],arc(0,0.5,0.85,0.5,P2,-P2)],
+ "E":[[[0,0],[0,1]],[[0,1],[1,1]],[[0,0.5],[0.85,0.5]],[[0,0],[1,0]]],
+ "F":[[[0,0],[0,1]],[[0,1],[1,1]],[[0,0.5],[0.85,0.5]]],
+ "G":[arc(0.5,0.5,0.5,0.5,Math.PI/3,TAU-0.34),[[0.97,0.33],[0.97,0.5],[0.6,0.5]]],
+ "H":[[[0,0],[0,1]],[[1,0],[1,1]],[[0,0.5],[1,0.5]]],
+ "I":[[[0.5,0],[0.5,1]]],
+ "J":[[[0.8,1],[0.8,0.25]].concat(arc(0.4,0.25,0.4,0.25,0,-Math.PI))],
+ "K":[[[0,0],[0,1]],[[1,1],[0,0.48]],[[0,0.48],[1,0]]],
+ "L":[[[0,1],[0,0]],[[0,0],[1,0]]],
+ "M":[[[0,0],[0,1],[0.5,0.38],[1,1],[1,0]]],
+ "N":[[[0,0],[0,1],[1,0],[1,1]]],
+ "O":[arc(0.5,0.5,0.5,0.5,0,TAU,44)],
+ "P":[[[0,0],[0,1]],arc(0,0.74,0.75,0.26,P2,-P2)],
+ "Q":[arc(0.5,0.5,0.5,0.5,0,TAU,44),[[0.62,0.3],[1.02,-0.06]]],
+ "R":[[[0,0],[0,1]],arc(0,0.74,0.75,0.26,P2,-P2),[[0.42,0.48],[1,0]]],
+ "S":[[[0.95,0.84],[0.76,1],[0.29,1],[0.05,0.85],[0.05,0.63],[0.3,0.5],[0.7,0.5],[0.95,0.37],[0.95,0.15],[0.71,0],[0.24,0],[0.05,0.16]]],
+ "T":[[[0.5,0],[0.5,1]],[[0,1],[1,1]]],
+ "U":[[[0,1],[0,0.28]].concat(arc(0.5,0.28,0.5,0.28,Math.PI,TAU)).concat([[1,1]])],
+ "V":[[[0,1],[0.5,0],[1,1]]],
+ "W":[[[0,1],[0.22,0],[0.5,0.62],[0.78,0],[1,1]]],
+ "X":[[[0,0],[1,1]],[[0,1],[1,0]]],
+ "Y":[[[0,1],[0.5,0.52],[1,1]],[[0.5,0.52],[0.5,0]]],
+ "Z":[[[0,1],[1,1],[0,0],[1,0]]]
+};
+
+function jdOf(y,m,d){if(m<=2){y-=1;m+=12;}var A=Math.floor(y/100),B=2-A+Math.floor(A/4);
+ return Math.floor(365.25*(y+4716))+Math.floor(30.6001*(m+1))+d+B-1524.5;}
+function solar(minLocal,ymd){
+  var J=jdOf(ymd[0],ymd[1],ymd[2])+(minLocal-TZ*60)/1440, T=(J-2451545)/36525;
+  var L0=(280.46646+T*(36000.76983+T*0.0003032))%360;
+  var M=357.52911+T*(35999.05029-0.0001537*T);
+  var e=0.016708634-T*(0.000042037+0.0000001267*T);
+  var C=Math.sin(M*RAD)*(1.914602-T*(0.004817+0.000014*T))+Math.sin(2*M*RAD)*(0.019993-0.000101*T)+Math.sin(3*M*RAD)*0.000289;
+  var tl=L0+C, om=125.04-1934.136*T, al=tl-0.00569-0.00478*Math.sin(om*RAD);
+  var e0=23+(26+(21.448-T*(46.815+T*(0.00059-T*0.001813)))/60)/60;
+  var oc=e0+0.00256*Math.cos(om*RAD);
+  var dec=Math.asin(Math.sin(oc*RAD)*Math.sin(al*RAD))*DEG;
+  var y2=Math.pow(Math.tan(oc/2*RAD),2);
+  var EoT=4*DEG*(y2*Math.sin(2*L0*RAD)-2*e*Math.sin(M*RAD)+4*e*y2*Math.sin(M*RAD)*Math.cos(2*L0*RAD)-0.5*y2*y2*Math.sin(4*L0*RAD)-1.25*e*e*Math.sin(2*M*RAD));
+  var tst=(minLocal+EoT+4*LON-60*TZ+4320)%1440;
+  var ha=tst/4-180;
+  var cz=Math.sin(LAT*RAD)*Math.sin(dec*RAD)+Math.cos(LAT*RAD)*Math.cos(dec*RAD)*Math.cos(ha*RAD);
+  var z=Math.acos(Math.max(-1,Math.min(1,cz)))*DEG, el=90-z, t, r;
+  if(el>85){r=0;}
+  else if(el>5){t=Math.tan(el*RAD);r=58.1/t-0.07/(t*t*t)+0.000086/Math.pow(t,5);}
+  else if(el>-0.575){r=1735+el*(-518.2+el*(103.4+el*(-12.79+el*0.711)));}
+  else{r=-20.772/Math.tan(el*RAD);}
+  el+=r/3600;
+  var sz=Math.sin(z*RAD), az;
+  if(Math.abs(sz)<1e-6){az=180;}
+  else{
+    az=Math.acos(Math.max(-1,Math.min(1,((Math.sin(LAT*RAD)*Math.cos(z*RAD))-Math.sin(dec*RAD))/(Math.cos(LAT*RAD)*sz))))*DEG;
+    az=ha>0?(az+180)%360:(540-az)%360;
+  }
+  return {el:el,az:az};
+}
+function hm(m){m=Math.round(m);var h=Math.floor(m/60),mm=m%60;return (h<10?"0":"")+h+":"+(mm<10?"0":"")+mm;}
+var CMP=["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
+function compass(a){return CMP[Math.round((((a%360)+360)%360)/22.5)%16];}
+
+var S={};
+function readState(){
+  var dv=document.getElementById("date").value||"2026-08-29", d=dv.split("-");
+  S.ymd=[+d[0],+d[1],+d[2]];
+  S.H=+document.getElementById("H").value;
+  S.W=+document.getElementById("W").value;
+  S.SW=+document.getElementById("SW").value/100;
+  S.RH=+document.getElementById("RH").value/100;
+  S.D=+document.getElementById("D").value;
+  S.ST=+document.getElementById("ST").value;
+  S.DH=+document.getElementById("DH").value;
+  S.CB=+document.getElementById("CB").value;
+  S.T=+document.getElementById("T").value;
+  S.w1=(document.getElementById("w1").value||"").toUpperCase().replace(/[^A-Z ]/g,"");
+  S.w2=(document.getElementById("w2").value||"").toUpperCase().replace(/[^A-Z ]/g,"");
+  S.eye=S.DH+S.ST*FLOOR+1.5;
+  S.crest=S.DH+(S.ST+1)*FLOOR;
+  S.seaward=(S.CB-90+360)%360;
+  var sun=solar(S.T,S.ymd);
+  S.el=sun.el; S.az=sun.az; S.shAz=(sun.az+180)%360;
+  S.shLen=S.el>0.15?S.RH/Math.tan(S.el*RAD):Infinity;
+  S.reach=S.el>0.15?Math.abs(S.crest/Math.tan(S.el*RAD)*Math.cos((S.shAz-S.seaward)*RAD)):Infinity;
+  S.sunlit=S.reach<S.D;
+  var L=isFinite(S.shLen)?Math.min(S.shLen,30):0;
+  S.sx=L*Math.cos((S.shAz-S.CB)*RAD);
+  S.sy=L*Math.cos((S.shAz-S.seaward)*RAD);
+  S.perpStem=Math.abs(L*Math.sin((S.shAz-S.seaward)*RAD));
+  S.Ymid=S.D+S.H/2;
+  S.theta=Math.atan(S.eye/S.Ymid);
+  S.range=Math.sqrt(S.Ymid*S.Ymid+S.eye*S.eye);
+  S.squash=Math.sin(S.theta);
+  buildLayout();
+}
+function buildLayout(){
+  var gapL=0.4*S.W, gapW=1.4*S.W, i, wi, c, x=0, items=[];
+  var words=[S.w1,S.w2].filter(function(w){return w.replace(/ /g,"").length>0;});
+  if(!words.length){words=["TOON"];}
+  for(wi=0;wi<words.length;wi++){
+    if(wi){x+=gapW;}
+    for(i=0;i<words[wi].length;i++){
+      c=words[wi].charAt(i);
+      if(i){x+=gapL;}
+      if(c!==" "&&GLYPH[c]){items.push({c:c,x0:x});}
+      x+=S.W;
+    }
+  }
+  S.spanX=x;
+  var paths=[],len=0,p,j,g,pl;
+  for(i=0;i<items.length;i++){
+    g=GLYPH[items[i].c];
+    for(p=0;p<g.length;p++){
+      pl=[];
+      for(j=0;j<g[p].length;j++){pl.push([items[i].x0-x/2+g[p][j][0]*S.W, S.D+g[p][j][1]*S.H]);}
+      for(j=1;j<pl.length;j++){len+=Math.sqrt(Math.pow(pl[j][0]-pl[j-1][0],2)+Math.pow(pl[j][1]-pl[j-1][1],2));}
+      paths.push(pl);
+    }
+  }
+  S.paths=paths; S.len=len; S.vol=0.5*S.SW*S.RH*len; S.kg=S.vol*RHO; S.mins=len/DIGRATE;
+}
+/* A stroke of constant ground width, as a set of ground-space polygons: one quad per
+   segment plus a disc at every vertex for the join. Mitring a single ribbon fails badly
+   here — at a sharp corner (the N's stem meeting its diagonal, ~158°) the two segment
+   normals nearly cancel, and the averaged normal ends up pointing along the foreshortened
+   depth axis, pinching the stroke to a third of its width. */
+var JOIN=[], JN=10;
+(function(){for(var k=0;k<JN;k++){JOIN.push([Math.cos(k/JN*TAU),Math.sin(k/JN*TAU)]);}})();
+function strokeParts(pts,w){
+  var out=[],i,k,dx,dy,m,nx,ny,r=w/2,c;
+  for(i=1;i<pts.length;i++){
+    dx=pts[i][0]-pts[i-1][0]; dy=pts[i][1]-pts[i-1][1];
+    m=Math.sqrt(dx*dx+dy*dy); if(m<1e-9)continue;
+    nx=-dy/m*r; ny=dx/m*r;
+    out.push([[pts[i-1][0]+nx,pts[i-1][1]+ny],[pts[i][0]+nx,pts[i][1]+ny],
+              [pts[i][0]-nx,pts[i][1]-ny],[pts[i-1][0]-nx,pts[i-1][1]-ny]]);
+  }
+  for(i=0;i<pts.length;i++){
+    c=[];
+    for(k=0;k<JN;k++){c.push([pts[i][0]+r*JOIN[k][0],pts[i][1]+r*JOIN[k][1]]);}
+    out.push(c);
+  }
+  return out;
+}
+function setup(cv,cssH){
+  var dpr=window.devicePixelRatio||1, w=cv.clientWidth||600;
+  cv.width=Math.round(w*dpr); cv.height=Math.round(cssH*dpr);
+  cv.style.height=cssH+"px";
+  var g=cv.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,w,cssH);
+  return {g:g,w:w,h:cssH};
+}
+var CS=null;
+function css(n){return CS.getPropertyValue(n).trim();}
+function poly(g,pts,fill){
+  if(!pts.length)return; var i;
+  g.beginPath(); g.moveTo(pts[0][0],pts[0][1]);
+  for(i=1;i<pts.length;i++){g.lineTo(pts[i][0],pts[i][1]);}
+  g.closePath(); g.fillStyle=fill; g.fill();
+}
+function label(g,txt,x,y,col,size,align,weight){
+  g.font=(weight||500)+" "+(size||11)+"px 'IBM Plex Mono',monospace";
+  g.fillStyle=col; g.textAlign=align||"left"; g.textBaseline="middle"; g.fillText(txt,x,y);
+}
+function arrow(g,x1,y1,x2,y2,col,head){
+  g.strokeStyle=col; g.lineWidth=1.5;
+  g.beginPath(); g.moveTo(x1,y1); g.lineTo(x2,y2); g.stroke();
+  var a=Math.atan2(y2-y1,x2-x1); head=head||7;
+  g.beginPath(); g.moveTo(x2,y2);
+  g.lineTo(x2-head*Math.cos(a-0.4),y2-head*Math.sin(a-0.4));
+  g.lineTo(x2-head*Math.cos(a+0.4),y2-head*Math.sin(a+0.4));
+  g.closePath(); g.fillStyle=col; g.fill();
+}
+
+/* ---- the morning scan, cached against everything except the time itself ---- */
+var scanCache=null, scanKey="";
+function scanMorning(){
+  var key=[S.ymd.join("-"),S.RH,S.SW,S.D,S.crest,S.CB].join("|");
+  if(scanKey===key&&scanCache)return scanCache;
+  var q=[],m,i,sunrise=null,clears=null,bestA=null,bestB=null,prevEl=-99;
+  for(i=0;i<=T1-T0;i++){
+    m=T0+i;
+    var s=solar(m,S.ymd), v;
+    if(sunrise===null&&prevEl<-0.833&&s.el>=-0.833)sunrise=m;
+    prevEl=s.el;
+    if(s.el<=0.2){v=0;}
+    else{
+      var shAz=(s.az+180)%360;
+      var reach=Math.abs(S.crest/Math.tan(s.el*RAD)*Math.cos((shAz-S.seaward)*RAD));
+      if(reach>S.D){v=1;}
+      else{
+        if(clears===null)clears=m;
+        var L=S.RH/Math.tan(s.el*RAD);
+        var r=Math.abs(L*Math.sin((shAz-S.seaward)*RAD))/S.SW;
+        v=r>1.8?2:(r<0.25?4:3);
+      }
+    }
+    if(v===3){if(bestA===null)bestA=m; bestB=m;}
+    q.push(v);
+  }
+  scanKey=key;
+  scanCache={q:q,sunrise:sunrise,clears:clears,bestA:bestA,bestB:bestB};
+  return scanCache;
+}
+
+/* ---- view 1: from the window ---- */
+var viewMode="fit";
+function drawView(){
+  var c=setup(document.getElementById("cView"),420), g=c.g, w=c.w, h=c.h, i, j, k;
+  var y0=S.D, y1=S.D+S.H, halfX=S.spanX/2;
+  var uw=2*halfX/y0, uTop=S.eye/y1, uBot=S.eye/y0, f, horizon;
+  if(viewMode==="fit"){
+    f=Math.min(0.82*w/Math.max(uw,1e-6), 0.70*h/Math.max(uBot-uTop,1e-6));
+    horizon=h*0.52-f*(uTop+uBot)/2;      /* centre the letters in the frame */
+  }else{
+    f=(w/2)/Math.tan(27.5*RAD);
+    horizon=h*0.30;
+  }
+  function px(X,Y){return [w/2+f*X/Y, horizon+f*S.eye/Y];}
+  var waterY=Math.max(S.D+S.H+90,200);
+  var yWater=horizon+f*S.eye/waterY;
+  var yReach=(isFinite(S.reach)&&S.reach>0.5)?horizon+f*S.eye/Math.max(S.reach,1):h+80;
+  /* Light is a continuous function of the sun's elevation, so the frame can only get
+     brighter as the morning goes on. Two levels: ground the sun cannot reach (sky light
+     only) and ground it can. They are equal at sunrise and separate as the sun climbs,
+     so nothing ever jumps darker — the old code had a hard threshold at sunrise that
+     turned the shadow band on all at once, making 07:00 darker than 06:50. */
+  var tw=Math.max(0,Math.min(1,(S.el+6)/6));     /* night -> sunrise  */
+  var up=Math.max(0,Math.min(1,S.el/12));        /* sunrise -> sun properly up */
+  var darkShade=0.80-0.35*tw-0.17*up;            /* 0.80 at night -> 0.45 at sunrise -> 0.28 */
+  var darkSun=darkShade*(1-up);                  /* equals darkShade at sunrise -> 0 */
+  var extra=darkSun<0.999?(darkShade-darkSun)/(1-darkSun):0;   /* band, over darkSun */
+
+  var hz=Math.max(horizon,0);
+  if(horizon>0){
+    var sky=g.createLinearGradient(0,0,0,horizon);
+    sky.addColorStop(0,css("--scene-sky-1")); sky.addColorStop(1,css("--scene-sky-2"));
+    g.fillStyle=sky; g.fillRect(0,0,w,horizon);
+  }
+  if(yWater>hz){
+    var sea=g.createLinearGradient(0,hz,0,yWater);
+    sea.addColorStop(0,css("--scene-sea-2")); sea.addColorStop(1,css("--scene-sea"));
+    g.fillStyle=sea; g.fillRect(0,hz,w,yWater-hz);
+  }
+  var sd=Math.max(yWater,0);
+  if(sd<h){
+    var sand=g.createLinearGradient(0,sd,0,h);
+    sand.addColorStop(0,css("--scene-sand-far")); sand.addColorStop(1,css("--scene-sand"));
+    g.fillStyle=sand; g.fillRect(0,sd,w,h-sd);
+  }
+  if(S.el>0.15&&yWater>hz){
+    g.globalAlpha=0.06+0.14*up; g.fillStyle=css("--accent");
+    g.fillRect(0,hz,w,Math.max(Math.min(yWater,h)-hz,0)); g.globalAlpha=1;
+  }
+  /* The dijk's shadow lies on the NEAR sand — from the foot of the dijk (off the bottom
+     of the frame) out to the reach distance. Further out than that is sunlit. Screen y
+     runs the other way from ground distance, so the band is yReach..h, not sd..yReach.
+     Its strength grows from nothing at sunrise, since before the sun is up there is no
+     direct light for the dijk to block and the whole beach is uniformly dim. */
+  var shTop=Math.max(yReach,sd);
+  if(S.el>0.15&&shTop<h&&extra>0.005){
+    g.fillStyle=css("--scene-shade"); g.globalAlpha=extra;
+    g.fillRect(0,shTop,w,h-shTop); g.globalAlpha=1;
+    if(shTop>sd+2){
+      g.strokeStyle="rgba(255,255,255,"+(0.30*up).toFixed(2)+")"; g.lineWidth=1;
+      g.beginPath(); g.moveTo(0,shTop+0.5); g.lineTo(w,shTop+0.5); g.stroke();
+    }
+  }
+
+  var parts=[],pi,p2;
+  for(i=0;i<S.paths.length;i++){parts=parts.concat(strokeParts(S.paths[i],S.SW));}
+  /* drawn solid rather than with alpha — overlapping parts would otherwise band */
+  if(S.el>0.5&&S.sunlit&&isFinite(S.shLen)){
+    var cast=css("--scene-cast");
+    for(k=5;k>=1;k--){
+      var t=k/5;
+      for(pi=0;pi<parts.length;pi++){
+        p2=parts[pi]; var sp=[];
+        for(j=0;j<p2.length;j++){sp.push(px(p2[j][0]+S.sx*t, p2[j][1]+S.sy*t));}
+        poly(g,sp,cast);
+      }
+    }
+  }
+  var lit=S.sunlit&&S.el>0.5, ridge=lit?css("--scene-ridge"):css("--scene-ridge-dark");
+  for(pi=0;pi<parts.length;pi++){
+    p2=parts[pi]; var sp2=[];
+    for(j=0;j<p2.length;j++){sp2.push(px(p2[j][0],p2[j][1]));}
+    poly(g,sp2,ridge);
+  }
+  /* Settle the whole frame to the sunlit light level. Ground inside the band already
+     carries its extra darkening, so it lands on darkShade; everything else on darkSun. */
+  if(darkSun>0.004){
+    g.fillStyle="rgba(14,22,32,"+darkSun.toFixed(3)+")"; g.fillRect(0,0,w,h);
+  }
+  if(!lit){
+    label(g,S.el<=0.5?"before sunrise — no light on the sand":"the dijk is still shading this stretch of beach",
+      w/2,h-16,"#EFE7D6",12,"center",600);
+  }
+
+  /* a one-metre stick at the letters' distance, so the zoom has a scale */
+  var m0=px(-halfX,S.D), m1=px(-halfX+1,S.D);
+  if(m1[0]-m0[0]>18&&m0[1]<h-8&&m0[1]>10){
+    g.strokeStyle="rgba(255,255,255,.85)"; g.lineWidth=2;
+    g.beginPath(); g.moveTo(m0[0],m0[1]+13); g.lineTo(m1[0],m0[1]+13); g.stroke();
+    g.lineWidth=1;
+    g.beginPath(); g.moveTo(m0[0],m0[1]+9); g.lineTo(m0[0],m0[1]+17);
+    g.moveTo(m1[0],m0[1]+9); g.lineTo(m1[0],m0[1]+17); g.stroke();
+    label(g,"1 m",(m0[0]+m1[0])/2,m0[1]+25,"rgba(255,255,255,.85)",10,"center",600);
+  }
+  label(g,viewMode==="fit"?"zoomed in on the letters — the horizon is far above this frame":"55° window, true angular scale",
+    10,14,"rgba(255,255,255,.72)",10.5,"left",500);
+}
+
+function drawSide(){
+  var c=setup(document.getElementById("cSide"),230), g=c.g, w=c.w, h=c.h;
+  var padL=52,padR=16,padT=18,padB=26, back=24;
+  var xMax=S.D+S.H+25, yMax=Math.max(S.crest+6,14);
+  var sc=Math.min((w-padL-padR)/(xMax+back),(h-padT-padB)/yMax);
+  function X(m){return padL+(m+back)*sc;}
+  function Y(m){return h-padB-m*sc;}
+  g.fillStyle=css("--surface"); g.fillRect(0,0,w,h);
+  g.fillStyle=css("--scene-sand"); g.fillRect(X(0),Y(0),w-padR-X(0),h-padB-Y(0));
+  g.strokeStyle=css("--scene-line"); g.lineWidth=1.25;
+  g.beginPath(); g.moveTo(X(0),Y(0)); g.lineTo(w-padR,Y(0)); g.stroke();
+  g.fillStyle=css("--surface-2");
+  g.fillRect(X(-back),Y(S.DH),X(0)-X(-back),Math.max(Y(0)-Y(S.DH),1));
+  g.strokeStyle=css("--line"); g.lineWidth=1;
+  g.strokeRect(X(-back)+0.5,Y(S.DH)+0.5,X(0)-X(-back),Math.max(Y(0)-Y(S.DH),1));
+  g.fillStyle=css("--ink-2");
+  g.fillRect(X(-back+2),Y(S.crest),X(-3)-X(-back+2),Math.max(Y(S.DH)-Y(S.crest),1));
+  if(isFinite(S.reach)&&S.reach>0&&S.el>0.3){
+    g.fillStyle=css("--sea"); g.globalAlpha=0.22;
+    g.fillRect(X(0),Y(0),Math.max(Math.min(X(S.reach),w-padR)-X(0),0),11); g.globalAlpha=1;
+    if(X(S.reach)<w-padR-40){
+      g.strokeStyle=css("--sea"); g.setLineDash([3,3]); g.lineWidth=1;
+      g.beginPath(); g.moveTo(X(S.reach),Y(0)); g.lineTo(X(S.reach),Y(0)+14); g.stroke(); g.setLineDash([]);
+      label(g,"shade ends "+Math.round(S.reach)+" m",X(S.reach)+4,Y(0)+20,css("--sea"),10);
+    }
+    if(S.reach<xMax*1.4){
+      var rx=Math.min(S.reach,xMax), kk=(Y(0)-Y(S.crest))/Math.max(X(rx)-X(-3),1);
+      arrow(g,X(-3)-38,Y(S.crest)-38*kk,X(rx),Y(0),css("--accent"),6);
+      label(g,"sun "+S.el.toFixed(1)+"°",X(-3)-34,Y(S.crest)-38*kk-9,css("--accent-ink"),10.5,"left",600);
+    }
+  }
+  var ex=X(-4), ey=Y(S.eye);
+  g.strokeStyle=css("--ink-3"); g.lineWidth=1; g.setLineDash([2,3]);
+  g.beginPath(); g.moveTo(ex,ey); g.lineTo(w-padR,ey); g.stroke(); g.setLineDash([]);
+  label(g,"eye level",w-padR-2,ey-8,css("--ink-3"),10,"right");
+  g.fillStyle=css("--accent"); g.globalAlpha=0.15;
+  g.beginPath(); g.moveTo(ex,ey); g.lineTo(X(S.D),Y(0)); g.lineTo(X(S.D+S.H),Y(0)); g.closePath(); g.fill(); g.globalAlpha=1;
+  g.strokeStyle=css("--accent"); g.lineWidth=1.3;
+  g.beginPath(); g.moveTo(ex,ey); g.lineTo(X(S.D),Y(0)); g.stroke();
+  g.beginPath(); g.moveTo(ex,ey); g.lineTo(X(S.D+S.H),Y(0)); g.stroke();
+  g.fillStyle=css("--accent"); g.beginPath(); g.arc(ex,ey,3.5,0,TAU); g.fill();
+  label(g,"eye "+S.eye.toFixed(1)+" m",ex-7,ey-12,css("--accent-ink"),10.5,"right",600);
+  g.strokeStyle=css("--accent"); g.lineWidth=1;
+  g.beginPath(); g.arc(ex,ey,40,0,S.theta); g.stroke();
+  label(g,(S.theta*DEG).toFixed(1)+"° below level",ex+46,ey+14,css("--accent-ink"),11,"left",600);
+  g.fillStyle=css("--scene-ridge-dark");
+  g.fillRect(X(S.D),Y(0)-Math.max(S.RH*sc,2.5),Math.max(X(S.D+S.H)-X(S.D),2),Math.max(S.RH*sc,2.5));
+  label(g,S.H.toFixed(1)+" m of letter, seen edge-on",X(S.D+S.H/2),Y(0)+12,css("--ink-2"),10,"center");
+  label(g,"the dijk",X(-back/2),Y(S.crest)-10,css("--ink-3"),10,"center");
+  label(g,Math.round(S.D)+" m",X(S.D),h-9,css("--ink-3"),10,"center");
+}
+
+function drawPlan(){
+  var c=setup(document.getElementById("cPlan"),330), g=c.g, w=c.w, h=c.h, i, j;
+  var padL=46,padR=20,padT=36,padB=40;
+  var spanX=S.spanX+1.4, spanY=S.H+1.6;
+  var sc=Math.min((w-padL-padR)/spanX,(h-padT-padB)/spanY);
+  function X(m){return w/2+m*sc;}
+  function Y(m){return h-padB-(m-S.D+0.8)*sc;}
+  g.fillStyle=css("--scene-sand"); g.fillRect(0,0,w,h);
+  g.fillStyle=css("--scene-sea"); g.fillRect(0,0,w,13);
+  label(g,"sea",10,6.5,"rgba(255,255,255,.82)",10,"left",600);
+  g.fillStyle=css("--surface-2"); g.fillRect(0,h-16,w,16);
+  label(g,"↓  toward the building, "+Math.round(S.D)+" m  ↓",w/2,h-8,css("--ink-2"),10.5,"center",600);
+  /* straight down, so the scale is uniform and canvas can do the joins for us */
+  function trace(pts,ox,oy){
+    var q; g.beginPath(); g.moveTo(X(pts[0][0]+ox),Y(pts[0][1]+oy));
+    for(q=1;q<pts.length;q++){g.lineTo(X(pts[q][0]+ox),Y(pts[q][1]+oy));}
+    g.stroke();
+  }
+  g.lineJoin="round"; g.lineCap="round";
+  g.strokeStyle=css("--scene-line"); g.globalAlpha=0.14; g.lineWidth=S.SW*2*sc;
+  for(i=0;i<S.paths.length;i++){trace(S.paths[i],0,0);}       /* berm plus a trench each side */
+  g.globalAlpha=1;
+  if(S.el>0.5&&S.sunlit){
+    g.strokeStyle=css("--scene-cast"); g.globalAlpha=0.5; g.lineWidth=S.SW*sc;
+    for(i=0;i<S.paths.length;i++){trace(S.paths[i],S.sx,S.sy);}
+    g.globalAlpha=1;
+  }
+  g.strokeStyle=css("--scene-ridge"); g.lineWidth=S.SW*sc;
+  for(i=0;i<S.paths.length;i++){trace(S.paths[i],0,0);}
+  var leftX=X(-S.spanX/2), topY=Y(S.D+S.H), botY=Y(S.D);
+  arrow(g,leftX-16,botY,leftX-16,topY,css("--ink-2"),5);
+  arrow(g,leftX-16,topY,leftX-16,botY,css("--ink-2"),5);
+  g.save(); g.translate(leftX-24,(topY+botY)/2); g.rotate(-P2);
+  label(g,S.H.toFixed(1)+" m deep",0,0,css("--ink-2"),10.5,"center",600); g.restore();
+  var a0=X(-S.spanX/2), a1=X(-S.spanX/2+S.W);
+  arrow(g,a0,topY-12,a1,topY-12,css("--ink-2"),5);
+  arrow(g,a1,topY-12,a0,topY-12,css("--ink-2"),5);
+  label(g,S.W.toFixed(2)+" m",(a0+a1)/2,topY-22,css("--ink-2"),10.5,"center",600);
+  label(g,S.spanX.toFixed(1)+" m of shoreline in total",w/2,20,css("--ink-2"),10.5,"center",600);
+  var nx=w-42, ny=h-52;
+  function bxy(b,len){var a=(b-S.seaward)*RAD;return [Math.sin(a)*len,-Math.cos(a)*len];}
+  var nv=bxy(0,16);
+  arrow(g,nx,ny,nx+nv[0],ny+nv[1],css("--ink-3"),5);
+  label(g,"N",nx+nv[0]*1.7,ny+nv[1]*1.7,css("--ink-3"),10,"center",700);
+  if(S.el>0.5&&S.sunlit){
+    var sv=bxy(S.shAz,24), sxp=nx-78;
+    arrow(g,sxp,ny,sxp+sv[0],ny+sv[1],css("--accent"),6);
+    label(g,"shadow",sxp+sv[0]*1.3,ny+sv[1]*1.3+(sv[1]<0?-8:8),css("--accent-ink"),10,"center",600);
+  }
+}
+
+function drawTime(){
+  var c=setup(document.getElementById("cTime"),38), g=c.g, w=c.w, h=c.h;
+  var sc=scanMorning(), x, q;
+  var cols=[css("--sunk"),css("--sea"),css("--bad"),css("--accent"),css("--scene-shade")];
+  for(x=0;x<w;x++){
+    q=sc.q[Math.min(sc.q.length-1,Math.round((T1-T0)*x/w))];
+    g.fillStyle=cols[q]; g.fillRect(x,0,1.5,h);
+  }
+  var mx=(S.T-T0)/(T1-T0)*w;
+  g.strokeStyle=css("--ink"); g.lineWidth=2.5;
+  g.beginPath(); g.moveTo(mx,0); g.lineTo(mx,h); g.stroke();
+  g.fillStyle=css("--ink");
+  g.beginPath(); g.moveTo(mx,h-9); g.lineTo(mx-6,h); g.lineTo(mx+6,h); g.closePath(); g.fill();
+  document.getElementById("bestNote").textContent=
+    sc.bestA!==null?("crisp from "+hm(sc.bestA)+" to "+hm(sc.bestB)):"no crisp window with these settings";
+}
+
+function cell(k,v,sm){return '<div class="cell"><div class="k">'+k+'</div><div class="v">'+v+(sm?' <small>'+sm+'</small>':'')+'</div></div>';}
+function drawReadouts(){
+  var appH=S.H*S.squash, appW=S.W, angH=appH/S.range*DEG*60, ratio=appW/Math.max(appH,1e-6);
+  document.getElementById("roView").innerHTML=
+    cell("Looks like",Math.round(appH*100)+"&times;"+Math.round(appW*100),"cm")+
+    cell("Angular size",angH.toFixed(0)+"&prime;","tall")+
+    cell("Squashed to",(S.squash*100).toFixed(0)+"%","of true depth")+
+    cell("Shape",ratio.toFixed(2)+":1",ratio>2.2?"very squat":ratio>1.5?"squat":ratio>1.15?"wide":"near normal")+
+    cell("Looking down",(S.theta*DEG).toFixed(1)+"&deg;")+
+    cell("Slant range",Math.round(S.range)+" m");
+  var r=S.perpStem/S.SW;
+  var chip = S.el<=0.5 ? '<span class="chip bad">before sunrise</span>'
+    : !S.sunlit ? '<span class="chip bad">in the dijk’s shadow</span>'
+    : r>1.8 ? '<span class="chip warn">shadows bloating</span>'
+    : r<0.25 ? '<span class="chip warn">contrast fading</span>'
+    : '<span class="chip ok">crisp</span>';
+  document.getElementById("roSun").innerHTML=
+    cell("Sun",S.el>0?S.el.toFixed(1)+"&deg;":"below","az "+Math.round(S.az)+"&deg;")+
+    cell("Shadow falls",compass(S.shAz),Math.round(S.shAz)+"&deg;")+
+    cell("Shadow length",(isFinite(S.shLen)&&S.el>0.5)?Math.round(S.shLen*100)+" cm":"&mdash;")+
+    cell("Widens a stem by",(isFinite(S.perpStem)&&S.el>0.5)?Math.round(S.perpStem*100)+" cm":"&mdash;")+
+    cell("Dijk shades to",(isFinite(S.reach)&&S.el>0.5)?Math.round(S.reach)+" m":"all of it")+
+    '<div class="cell"><div class="k">State</div><div class="v" style="font-size:13px;padding-top:4px">'+chip+'</div></div>';
+  document.getElementById("roDig").innerHTML=
+    cell("Line to dig",S.len.toFixed(0)+" m")+
+    cell("Sand moved",S.vol.toFixed(2)+" m&sup3;","~"+Math.round(S.kg)+" kg")+
+    cell("Trench depth",Math.round(S.RH*50)+" cm","each side")+
+    cell("Digging",Math.round(S.mins)+" min","the two of you");
+}
+
+function drawClock(){
+  document.getElementById("clock").textContent=hm(S.T);
+  var sub=S.el>0?("sun "+S.el.toFixed(1)+"° · shadows "+compass(S.shAz)):"sun below the horizon";
+  document.getElementById("clocksub").textContent=sub;
+}
+function buildJumps(){
+  var sc=scanMorning(), box=document.getElementById("jumps"), spec=[
+    ["Sunrise",sc.sunrise],["Dijk clears",sc.clears],["Best light",sc.bestA],["Fading",sc.bestB]
+  ];
+  box.innerHTML="";
+  spec.forEach(function(p){
+    var b=document.createElement("button");
+    b.className="jump"; b.type="button";
+    if(p[1]===null){b.textContent=p[0]+" —"; b.disabled=true;}
+    else{
+      b.textContent=p[0]+" "+hm(p[1]);
+      b.addEventListener("click",function(){setTime(p[1]);});
+    }
+    box.appendChild(b);
+  });
+}
+
+function fmt(id,v){document.getElementById(id+"v").textContent=v;}
+function render(){
+  CS=getComputedStyle(document.documentElement);
+  readState();
+  fmt("H",S.H.toFixed(1)+" m"); fmt("W",S.W.toFixed(2)+" m");
+  fmt("SW",Math.round(S.SW*100)+" cm"); fmt("RH",(S.RH*100).toFixed(0)+" cm");
+  fmt("D",S.D+" m");
+  fmt("ST",S.ST===0?"ground":S.ST+(S.ST===1?"st":S.ST===2?"nd":S.ST===3?"rd":"th"));
+  fmt("DH",S.DH.toFixed(2)+" m"); fmt("CB",S.CB+"° "+compass(S.CB));
+  var d=S.ymd, nm=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  var dow=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][new Date(Date.UTC(d[0],d[1]-1,d[2])).getUTCDay()];
+  document.getElementById("stampDate").textContent=dow+" "+d[2]+" "+nm[d[1]-1]+" "+d[0];
+  drawView(); drawSide(); drawPlan(); drawTime(); drawReadouts(); drawClock();
+}
+/* the fast path while scrubbing or playing: only the time changed */
+function renderTime(){
+  CS=getComputedStyle(document.documentElement);
+  readState();
+  drawView(); drawSide(); drawPlan(); drawTime(); drawReadouts(); drawClock();
+}
+function setTime(m){
+  m=Math.max(T0,Math.min(T1,Math.round(m)));
+  document.getElementById("T").value=m;
+  renderTime();
+}
+
+/* ---- scrubbing straight on the coloured band ---- */
+var scrub=document.getElementById("scrub"), dragging=false;
+function scrubTo(clientX){
+  var r=scrub.getBoundingClientRect();
+  if(!r.width)return;
+  setTime(T0+(T1-T0)*Math.max(0,Math.min(1,(clientX-r.left)/r.width)));
+}
+scrub.addEventListener("mousedown",function(ev){
+  dragging=true; stop(); scrubTo(ev.clientX); ev.preventDefault();
+});
+window.addEventListener("mousemove",function(ev){if(dragging)scrubTo(ev.clientX);});
+window.addEventListener("mouseup",function(){dragging=false;});
+scrub.addEventListener("click",function(ev){stop();scrubTo(ev.clientX);});
+scrub.addEventListener("touchstart",function(ev){
+  if(!ev.touches.length)return;
+  dragging=true; stop(); scrubTo(ev.touches[0].clientX); ev.preventDefault();
+},{passive:false});
+scrub.addEventListener("touchmove",function(ev){
+  if(!dragging||!ev.touches.length)return;
+  scrubTo(ev.touches[0].clientX); ev.preventDefault();
+},{passive:false});
+scrub.addEventListener("touchend",function(){dragging=false;});
+
+/* ---- play the morning ---- */
+var raf=null, last=0, playT=0, playBtn=document.getElementById("play");
+function stop(){
+  if(raf){cancelAnimationFrame(raf);raf=null;}
+  playBtn.innerHTML="&#9654;"; playBtn.setAttribute("aria-label","Play the morning");
+}
+function step(ts){
+  if(!last){last=ts; playT=+document.getElementById("T").value;}
+  var dt=Math.min(ts-last,120); last=ts;
+  playT+=dt*(T1-T0)/14000;              /* whole morning in 14 s, kept as a float */
+  if(playT>=T1)playT=T0;                /* so rounding to whole minutes can't stall it */
+  setTime(playT);
+  raf=requestAnimationFrame(step);
+}
+playBtn.addEventListener("click",function(){
+  if(raf){stop();return;}
+  last=0; playBtn.innerHTML="&#10073;&#10073;"; playBtn.setAttribute("aria-label","Pause");
+  raf=requestAnimationFrame(step);
+});
+
+["H","W","SW","RH","D","ST","DH","CB","date","w1","w2"].forEach(function(id){
+  var el=document.getElementById(id);
+  el.addEventListener("input",render); el.addEventListener("change",render);
+});
+document.getElementById("T").addEventListener("input",function(){stop();renderTime();});
+document.getElementById("btnFit").addEventListener("click",function(){
+  viewMode="fit"; this.setAttribute("aria-pressed","true");
+  document.getElementById("btnTrue").setAttribute("aria-pressed","false"); renderTime();});
+document.getElementById("btnTrue").addEventListener("click",function(){
+  viewMode="true"; this.setAttribute("aria-pressed","true");
+  document.getElementById("btnFit").setAttribute("aria-pressed","false"); renderTime();});
+
+var rt=null;
+window.addEventListener("resize",function(){if(rt)clearTimeout(rt);rt=setTimeout(function(){render();buildJumps();},90);});
+if(window.matchMedia){
+  var mq=window.matchMedia("(prefers-color-scheme: dark)");
+  if(mq.addEventListener)mq.addEventListener("change",render);
+}
+var tk=document.getElementById("tlTicks");
+for(var t=360;t<=720;t+=60){var sp=document.createElement("span");sp.textContent=hm(t);tk.appendChild(sp);}
+if(document.fonts&&document.fonts.ready){document.fonts.ready.then(function(){render();buildJumps();});}
+render(); buildJumps();
+})();
+</script>
