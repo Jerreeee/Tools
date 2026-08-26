@@ -215,6 +215,7 @@ canvas{display:block;width:100%;background:var(--sunk)}
           </div>
         </div>
         <div class="readout" id="roView"></div>
+        <div class="readout" id="roTide"></div>
       </section>
 
       <section class="card">
@@ -244,6 +245,7 @@ canvas{display:block;width:100%;background:var(--sunk)}
       <li>Digging rate <b>1.5 m of line per minute</b> for the two of you working together. Pacing out the grid is on top of that.</li>
       <li>Sun position is the NOAA algorithm with refraction, for Middelkerke in CEST &mdash; good to well under a minute. The shadow directions depend on the coastline bearing you set.</li>
       <li><b>True scale</b> shows a 55&deg; window &mdash; roughly what you take in at a glance. <b>Zoomed</b> crops in on the letters so you can judge the shapes; at that magnification the horizon sits far above the frame, so you see only sand around them.</li>
+      <li>The <b>tide</b> is the Vlaamse Hydrografie table for Oostende on 29 Aug 2026 &mdash; embedded, so it works with no signal, but only for that one date. Between high and low water it is interpolated with a cosine. The beach is taken as a plane at <b>4.43 m TAW at the foot of the dijk, falling 2.04 cm per metre</b> seaward, fitted to the DHMV-II lidar; that is what turns a tide height into a distance from the dijk.</li>
     </ul>
   </div>
 </div>
@@ -254,6 +256,56 @@ canvas{display:block;width:100%;background:var(--sunk)}
 var RAD=Math.PI/180, DEG=180/Math.PI, TAU=Math.PI*2, P2=Math.PI/2;
 var LAT=51.185, LON=2.820, TZ=2, FLOOR=2.9, RHO=1600, DIGRATE=1.5;
 var T0=330, T1=720;
+
+/* ---- the tide -----------------------------------------------------------
+   High and low water for Oostende in metres TAW and local clock time, from the
+   Vlaamse Hydrografie tide tables for 2026. Embedded rather than fetched: the
+   standalone build exists to be used on the beach, where there is no signal.
+   Only the one Saturday is carried, plus the extremes either side of it so the
+   whole day interpolates; any other date falls back to a fixed waterline.
+   Minutes count from midnight on TIDE_YMD, so the evening before goes negative
+   and the next morning runs past 1440. */
+var TIDE_YMD=[2026,8,29];
+var TIDE=[[-184,0.10],[155,4.83],[542,0.31],[887,4.80],[1289,-0.07],[1627,4.98]];
+/* The beach as a plane, least-squares fitted to the DHMV-II 1 m lidar terrain
+   model along three transects 400 m apart at Middelkerke: sand lies at 4.43 m
+   TAW where it meets the foot of the dijk and falls 2.04 cm per metre seaward,
+   straight to within 7 cm over the whole 200 m of intertidal beach. This is
+   what turns a tide height into a distance. */
+var BEACH_FOOT=4.43, BEACH_SLOPE=0.0204;
+
+/* Cosine between consecutive extremes. Because the real high and low water
+   times go in, the flood and ebb halves come out with their true unequal
+   lengths - no separate asymmetry term needed. */
+function tideAt(min){
+  var i,a,b,f;
+  for(i=0;i<TIDE.length-1;i++){
+    a=TIDE[i]; b=TIDE[i+1];
+    if(min>=a[0]&&min<=b[0]){
+      f=(min-a[0])/(b[0]-a[0]);
+      return (a[1]+b[1])/2+(a[1]-b[1])/2*Math.cos(Math.PI*f);
+    }
+  }
+  return null;
+}
+/* Every moment the water passes height z, by inverting that same cosine. The
+   level is monotonic inside a segment, so there is at most one per segment. */
+function tideCrossings(z){
+  var out=[],i,a,b,m,amp,c;
+  for(i=0;i<TIDE.length-1;i++){
+    a=TIDE[i]; b=TIDE[i+1];
+    m=(a[1]+b[1])/2; amp=(a[1]-b[1])/2;
+    if(!amp)continue;
+    c=(z-m)/amp;
+    if(c<-1||c>1)continue;
+    out.push(a[0]+Math.acos(c)/Math.PI*(b[0]-a[0]));
+  }
+  out.sort(function(p,q){return p-q;});
+  return out;
+}
+/* Distance from the foot of the dijk out to the water's edge. Goes negative
+   when the sea is up on the revetment and there is no dry beach left. */
+function shoreAt(level){return (BEACH_FOOT-level)/BEACH_SLOPE;}
 
 function arc(cx,cy,rx,ry,a0,a1,n){n=n||26;var p=[],i,a;for(i=0;i<=n;i++){a=a0+(a1-a0)*i/n;p.push([cx+rx*Math.cos(a),cy+ry*Math.sin(a)]);}return p;}
 var GLYPH={
@@ -317,6 +369,8 @@ function solar(minLocal,ymd){
   return {el:el,az:az};
 }
 function hm(m){m=Math.round(m);var h=Math.floor(m/60),mm=m%60;return (h<10?"0":"")+h+":"+(mm<10?"0":"")+mm;}
+/* tide times can land past midnight, which hm() would render as 27:xx */
+function hmClock(m){return hm(((Math.round(m)%1440)+1440)%1440);}
 var CMP=["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
 function compass(a){return CMP[Math.round((((a%360)+360)%360)/22.5)%16];}
 
@@ -351,6 +405,24 @@ function readState(){
   S.theta=Math.atan(S.eye/S.Ymid);
   S.range=Math.sqrt(S.Ymid*S.Ymid+S.eye*S.eye);
   S.squash=Math.sin(S.theta);
+  S.tideOn=(S.ymd[0]===TIDE_YMD[0]&&S.ymd[1]===TIDE_YMD[1]&&S.ymd[2]===TIDE_YMD[2]);
+  S.dryTill=null; S.dryFrom=null;
+  if(S.tideOn){
+    S.tide=tideAt(S.T);
+    S.rising=tideAt(S.T+10)>tideAt(S.T-10);
+    S.shore=shoreAt(S.tide);
+    /* the seaward edge of the letters is their lowest ground, so it floods first */
+    S.drowned=S.shore<S.D+S.H;
+    var cr=tideCrossings(BEACH_FOOT-BEACH_SLOPE*(S.D+S.H)), ci;
+    for(ci=0;ci<cr.length;ci++){
+      if(cr[ci]>=S.T){ if(S.drowned){S.dryFrom=cr[ci];}else{S.dryTill=cr[ci];} break; }
+    }
+  }else{
+    S.tide=null; S.rising=false; S.drowned=false;
+    S.shore=Math.max(S.D+S.H+90,200);
+  }
+  /* the perspective divides by this, so never let the sea reach the eye */
+  S.waterY=Math.max(S.shore,2);
   buildLayout();
 }
 function buildLayout(){
@@ -476,7 +548,7 @@ function drawView(){
     horizon=h*0.30;
   }
   function px(X,Y){return [w/2+f*X/Y, horizon+f*S.eye/Y];}
-  var waterY=Math.max(S.D+S.H+90,200);
+  var waterY=S.waterY;
   var yWater=horizon+f*S.eye/waterY;
   var yReach=(isFinite(S.reach)&&S.reach>0.5)?horizon+f*S.eye/Math.max(S.reach,1):h+80;
   /* Light is a continuous function of the sun's elevation, so the frame can only get
@@ -506,6 +578,17 @@ function drawView(){
     var sand=g.createLinearGradient(0,sd,0,h);
     sand.addColorStop(0,css("--scene-sand-far")); sand.addColorStop(1,css("--scene-sand"));
     g.fillStyle=sand; g.fillRect(0,sd,w,h-sd);
+  }
+  /* The swash zone: sand the sea has just let go of, still dark and wet. It lies
+     landward of the edge, which on screen is BELOW it - the same trap as the
+     dijk's shadow band. Without it the waterline slides over a uniform beach and
+     the movement barely reads. */
+  if(S.tideOn&&sd<h){
+    var wet=Math.min(30,waterY*0.4), damp=horizon+f*S.eye/Math.max(waterY-wet,1);
+    if(damp>sd){
+      g.fillStyle=css("--scene-sea"); g.globalAlpha=0.15;
+      g.fillRect(0,sd,w,Math.min(damp,h)-sd); g.globalAlpha=1;
+    }
   }
   if(S.el>0.15&&yWater>hz){
     g.globalAlpha=0.06+0.14*up; g.fillStyle=css("--accent");
@@ -546,6 +629,13 @@ function drawView(){
     for(j=0;j<p2.length;j++){sp2.push(px(p2[j][0],p2[j][1]));}
     poly(g,sp2,ridge);
   }
+  /* If the tide has come in past the letters, put the sea back over the top of
+     them. Everything seaward of the edge sits above yWater on screen, so a single
+     rect submerges exactly the right part of the frame, scanline by scanline. */
+  if(S.tideOn&&S.drowned&&yWater>hz){
+    g.fillStyle=css("--scene-sea"); g.globalAlpha=0.74;
+    g.fillRect(0,hz,w,Math.max(Math.min(yWater,h)-hz,0)); g.globalAlpha=1;
+  }
   /* Settle the whole frame to the sunlit light level. Ground inside the band already
      carries its extra darkening, so it lands on darkShade; everything else on darkSun. */
   if(darkSun>0.004){
@@ -566,6 +656,17 @@ function drawView(){
     g.moveTo(m1[0],m0[1]+9); g.lineTo(m1[0],m0[1]+17); g.stroke();
     label(g,"1 m",(m0[0]+m1[0])/2,m0[1]+25,"rgba(255,255,255,.85)",10,"center",600);
   }
+  if(S.tideOn&&yWater>hz+9&&yWater<h-4){
+    g.strokeStyle="rgba(255,255,255,.4)"; g.lineWidth=1;
+    g.beginPath(); g.moveTo(0,yWater+0.5); g.lineTo(w,yWater+0.5); g.stroke();
+    label(g,"water\u2019s edge \u2014 "+Math.round(S.shore)+" m out",w-10,yWater-9,
+      "rgba(255,255,255,.8)",10.5,"right",600);
+  }
+  if(S.tideOn&&S.drowned){
+    label(g,S.dryFrom!==null?"the sea is over the letters \u2014 dry again about "+hmClock(S.dryFrom)
+                            :"the sea is over the letters",
+      w/2,lit?h-16:h-34,"#EFE7D6",12,"center",600);
+  }
   label(g,viewMode==="fit"?"zoomed in on the letters — the horizon is far above this frame":"55° window, true angular scale",
     10,14,"rgba(255,255,255,.72)",10.5,"left",500);
 }
@@ -581,6 +682,14 @@ function drawSide(){
   g.fillStyle=css("--scene-sand"); g.fillRect(X(0),Y(0),w-padR-X(0),h-padB-Y(0));
   g.strokeStyle=css("--scene-line"); g.lineWidth=1.25;
   g.beginPath(); g.moveTo(X(0),Y(0)); g.lineTo(w-padR,Y(0)); g.stroke();
+  if(S.tideOn&&S.shore<xMax){
+    var wx=Math.max(X(Math.max(S.shore,0)),X(0));
+    g.fillStyle=css("--scene-sea"); g.globalAlpha=0.5;
+    g.fillRect(wx,Y(0)-5,Math.max(w-padR-wx,0),5); g.globalAlpha=1;
+    g.strokeStyle=css("--sea"); g.setLineDash([3,3]); g.lineWidth=1;
+    g.beginPath(); g.moveTo(wx,Y(0)-18); g.lineTo(wx,Y(0)-2); g.stroke(); g.setLineDash([]);
+    label(g,"water "+Math.round(S.shore)+" m",wx+4,Y(0)-24,css("--sea"),10);
+  }
   g.fillStyle=css("--surface-2");
   g.fillRect(X(-back),Y(S.DH),X(0)-X(-back),Math.max(Y(0)-Y(S.DH),1));
   g.strokeStyle=css("--line"); g.lineWidth=1;
@@ -631,7 +740,10 @@ function drawPlan(){
   function Y(m){return h-padB-(m-S.D+0.8)*sc;}
   g.fillStyle=css("--scene-sand"); g.fillRect(0,0,w,h);
   g.fillStyle=css("--scene-sea"); g.fillRect(0,0,w,13);
-  label(g,"sea",10,6.5,"rgba(255,255,255,.82)",10,"left",600);
+  label(g,!S.tideOn?"sea":S.shore>S.D+S.H
+      ?"sea \u2014 edge "+Math.round(S.shore)+" m out, "+Math.round(S.shore-S.D-S.H)+" m beyond the letters"
+      :"sea \u2014 over the letters",
+    10,6.5,"rgba(255,255,255,.82)",10,"left",600);
   g.fillStyle=css("--surface-2"); g.fillRect(0,h-16,w,16);
   label(g,"↓  toward the building, "+Math.round(S.D)+" m  ↓",w/2,h-8,css("--ink-2"),10.5,"center",600);
   /* straight down, so the scale is uniform and canvas can do the joins for us */
@@ -681,6 +793,23 @@ function drawTime(){
     q=sc.q[Math.min(sc.q.length-1,Math.round((T1-T0)*x/w))];
     g.fillStyle=cols[q]; g.fillRect(x,0,1.5,h);
   }
+  /* the tide curve laid over the light bands, so the two clocks read together */
+  if(S.tideOn){
+    var vals=[],lo=9e9,hi=-9e9,xx,lv,yy;
+    for(xx=0;xx*2<=w;xx++){
+      lv=tideAt(T0+(T1-T0)*xx*2/w);
+      vals.push(lv); if(lv<lo)lo=lv; if(lv>hi)hi=lv;
+    }
+    if(hi-lo>0.05){
+      g.strokeStyle="rgba(255,255,255,.55)"; g.lineWidth=1.5;
+      g.beginPath();
+      for(xx=0;xx<vals.length;xx++){
+        yy=h-4-(vals[xx]-lo)/(hi-lo)*(h-9);
+        if(xx===0){g.moveTo(0,yy);}else{g.lineTo(xx*2,yy);}
+      }
+      g.stroke();
+    }
+  }
   var mx=(S.T-T0)/(T1-T0)*w;
   g.strokeStyle=css("--ink"); g.lineWidth=2.5;
   g.beginPath(); g.moveTo(mx,0); g.lineTo(mx,h); g.stroke();
@@ -700,6 +829,17 @@ function drawReadouts(){
     cell("Shape",ratio.toFixed(2)+":1",ratio>2.2?"very squat":ratio>1.5?"squat":ratio>1.15?"wide":"near normal")+
     cell("Looking down",(S.theta*DEG).toFixed(1)+"&deg;")+
     cell("Slant range",Math.round(S.range)+" m");
+  /* the tide gets its own strip rather than a ninth cell in the row above, which
+     would leave it stranded on a line of its own at most widths */
+  document.getElementById("roTide").innerHTML=S.tideOn
+    ? cell("Tide",S.tide.toFixed(2)+" m","TAW, "+(S.rising?"rising":"falling"))+
+      cell("Water&rsquo;s edge",S.shore>0?Math.round(S.shore)+" m out":"at the dijk",
+           S.shore>0?"from the dijk":"no dry beach left")+
+      cell("The letters",S.drowned?"under water":"dry",
+           S.drowned?(S.dryFrom!==null?"back about "+hmClock(S.dryFrom):"")
+                    :(S.dryTill!==null?"until "+hmClock(S.dryTill):""))
+    : cell("Tide","&mdash;","no table for "+S.ymd[2]+"/"+S.ymd[1]+"/"+S.ymd[0])+
+      cell("Water&rsquo;s edge","&mdash;","waterline is a guess");
   var r=S.perpStem/S.SW;
   var chip = S.el<=0.5 ? '<span class="chip bad">before sunrise</span>'
     : !S.sunlit ? '<span class="chip bad">in the dijk’s shadow</span>'
@@ -729,6 +869,13 @@ function buildJumps(){
   var sc=scanMorning(), box=document.getElementById("jumps"), spec=[
     ["Sunrise",sc.sunrise],["Dijk clears",sc.clears],["Best light",sc.bestA],["Fading",sc.bestB]
   ];
+  if(S.tideOn){
+    var ti,low;
+    for(ti=0;ti<TIDE.length;ti++){
+      low=(ti===0||TIDE[ti-1][1]>TIDE[ti][1])&&(ti===TIDE.length-1||TIDE[ti+1][1]>TIDE[ti][1]);
+      if(low&&TIDE[ti][0]>=T0&&TIDE[ti][0]<=T1){spec.push(["Low water",TIDE[ti][0]]);}
+    }
+  }
   box.innerHTML="";
   spec.forEach(function(p){
     var b=document.createElement("button");
