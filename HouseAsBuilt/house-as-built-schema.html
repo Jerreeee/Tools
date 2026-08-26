@@ -1,0 +1,964 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>House As-Built Schema</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
+
+<style>
+  :root {
+    /* ground + ink — drafting linen, faint green-grey cast */
+    --bg:        #ECEEEC;
+    --surface:   #F7F8F7;
+    --surface-2: #E2E5E2;
+    --ink:       #16191A;
+    --ink-2:     #4E5654;
+    --ink-3:     #757D7A;
+    --rule:      #C8CECB;
+    --rule-soft: #DBE0DD;
+
+    /* chrome accent — deep petrol */
+    --accent:    #0F5C5A;
+    --accent-in: #FFFFFF;
+
+    /* service identification colours (BS 1710 / DIN 2403) */
+    --s-elec:  #C25A08;
+    --s-water: #2F7D4F;
+    --s-heat:  #B3243A;
+    --s-gas:   #9A7607;
+    --s-vent:  #2273A8;
+    --s-drain: #454C4E;
+    --s-data:  #5B4E9B;
+
+    --code-bg: #E4E7E4;
+
+    --step: 1.5rem;
+    --measure: 68ch;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg:        #16191A;
+      --surface:   #1E2223;
+      --surface-2: #272C2D;
+      --ink:       #E7EAE8;
+      --ink-2:     #A8B1AE;
+      --ink-3:     #7E8784;
+      --rule:      #343A3B;
+      --rule-soft: #2A2F30;
+
+      --accent:    #4FBFB4;
+      --accent-in: #0C1615;
+
+      --s-elec:  #F09045;
+      --s-water: #5FB983;
+      --s-heat:  #E8697D;
+      --s-gas:   #D3AE3A;
+      --s-vent:  #62AEDD;
+      --s-drain: #9AA3A5;
+      --s-data:  #9B8EE0;
+
+      --code-bg: #232829;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --bg:        #16191A;
+    --surface:   #1E2223;
+    --surface-2: #272C2D;
+    --ink:       #E7EAE8;
+    --ink-2:     #A8B1AE;
+    --ink-3:     #7E8784;
+    --rule:      #343A3B;
+    --rule-soft: #2A2F30;
+
+    --accent:    #4FBFB4;
+    --accent-in: #0C1615;
+
+    --s-elec:  #F09045;
+    --s-water: #5FB983;
+    --s-heat:  #E8697D;
+    --s-gas:   #D3AE3A;
+    --s-vent:  #62AEDD;
+    --s-drain: #9AA3A5;
+    --s-data:  #9B8EE0;
+
+    --code-bg: #232829;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Source Serif 4", Georgia, "Times New Roman", serif;
+    font-size: 17px;
+    line-height: 1.62;
+    margin: 0;
+    padding: 0 1.25rem 6rem;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 60rem;
+    margin: 0 auto;
+  }
+
+  .col { max-width: var(--measure); }
+
+  h1, h2, h3, h4, .label, .eyebrow, th, .chip, .num {
+    font-family: Archivo, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  code, pre, .mono { font-family: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; }
+
+  /* ---------- masthead ---------- */
+
+  header.masthead {
+    padding: 4.5rem 0 2.5rem;
+    border-bottom: 2px solid var(--ink);
+  }
+
+  .eyebrow {
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    margin: 0 0 1.1rem;
+  }
+
+  h1 {
+    font-size: clamp(2.4rem, 6vw, 3.9rem);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.02;
+    text-wrap: balance;
+    margin: 0 0 1.2rem;
+  }
+
+  .standfirst {
+    font-size: 1.16rem;
+    color: var(--ink-2);
+    max-width: 54ch;
+    margin: 0;
+  }
+
+  .meta-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 2.2rem;
+    margin-top: 2.2rem;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 0.74rem;
+    letter-spacing: 0.03em;
+    color: var(--ink-3);
+    text-transform: uppercase;
+  }
+  .meta-strip b { color: var(--ink-2); font-weight: 500; }
+
+  /* ---------- sections ---------- */
+
+  section { padding-top: 3.6rem; }
+
+  h2 {
+    font-size: 1.62rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+    margin: 0 0 0.35rem;
+  }
+
+  .sec-head {
+    display: flex;
+    align-items: baseline;
+    gap: 0.9rem;
+    margin-bottom: 1.4rem;
+    border-bottom: 1px solid var(--rule);
+    padding-bottom: 0.7rem;
+  }
+  .sec-head h2 { margin: 0; }
+  .sec-head .kicker {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    margin-left: auto;
+    white-space: nowrap;
+  }
+
+  h3 {
+    font-size: 1.06rem;
+    font-weight: 600;
+    letter-spacing: 0.005em;
+    margin: 2.2rem 0 0.6rem;
+  }
+
+  h4 {
+    font-size: 0.74rem;
+    font-weight: 600;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    margin: 1.8rem 0 0.6rem;
+  }
+
+  p { margin: 0 0 1rem; max-width: var(--measure); }
+
+  ul, ol { max-width: var(--measure); padding-left: 1.15rem; margin: 0 0 1rem; }
+  li { margin-bottom: 0.42rem; }
+
+  a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+  a:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+
+  strong { font-weight: 600; }
+
+  code {
+    font-size: 0.845em;
+    background: var(--code-bg);
+    padding: 0.1em 0.34em;
+    border-radius: 2px;
+    color: var(--ink);
+  }
+
+  /* ---------- service-coded blocks ---------- */
+
+  .svc {
+    border-left: 3px solid var(--svc, var(--rule));
+    padding-left: 1.5rem;
+    margin-top: 2.6rem;
+  }
+  .svc > h3 { margin-top: 0; }
+  .svc-name {
+    font-family: Archivo, sans-serif;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--svc);
+    display: block;
+    margin-bottom: 0.3rem;
+  }
+
+  .s-elec  { --svc: var(--s-elec); }
+  .s-water { --svc: var(--s-water); }
+  .s-heat  { --svc: var(--s-heat); }
+  .s-gas   { --svc: var(--s-gas); }
+  .s-vent  { --svc: var(--s-vent); }
+  .s-drain { --svc: var(--s-drain); }
+  .s-data  { --svc: var(--s-data); }
+
+  .swatch {
+    display: inline-block;
+    width: 0.85rem;
+    height: 0.85rem;
+    border-radius: 2px;
+    background: var(--svc);
+    vertical-align: -0.08em;
+    margin-right: 0.5rem;
+  }
+
+  /* ---------- tables ---------- */
+
+  .tw {
+    overflow-x: auto;
+    margin: 1.1rem 0 1.6rem;
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    background: var(--surface);
+  }
+
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    font-family: Archivo, sans-serif;
+    font-size: 0.87rem;
+    min-width: 34rem;
+  }
+
+  th {
+    text-align: left;
+    font-size: 0.67rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    padding: 0.7rem 0.9rem;
+    border-bottom: 1px solid var(--rule);
+    background: var(--surface-2);
+    white-space: nowrap;
+  }
+
+  td {
+    padding: 0.62rem 0.9rem;
+    border-bottom: 1px solid var(--rule-soft);
+    vertical-align: top;
+    color: var(--ink-2);
+  }
+  td:first-child { color: var(--ink); }
+  tr:last-child td { border-bottom: none; }
+
+  td code, th code { background: none; padding: 0; font-size: 0.94em; }
+  .ifc { color: var(--ink); font-weight: 500; }
+  .pdt { color: var(--ink-3); font-size: 0.82rem; letter-spacing: 0.02em; }
+
+  /* ---------- callout ---------- */
+
+  .rule-box {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-left: 3px solid var(--accent);
+    border-radius: 3px;
+    padding: 1.15rem 1.4rem;
+    margin: 1.6rem 0;
+    max-width: var(--measure);
+  }
+  .rule-box p:last-child { margin-bottom: 0; }
+  .rule-box h4 { margin-top: 0; color: var(--accent); }
+
+  /* ---------- confidence chips ---------- */
+
+  .chips {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    gap: 0.9rem;
+    margin: 1.4rem 0 1.8rem;
+  }
+  .chipcard {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-top: 3px solid var(--cc);
+    border-radius: 3px;
+    padding: 0.95rem 1.05rem;
+  }
+  .chipcard .chip {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--cc);
+    display: block;
+    margin-bottom: 0.4rem;
+  }
+  .chipcard p {
+    margin: 0;
+    font-size: 0.92rem;
+    line-height: 1.5;
+    color: var(--ink-2);
+  }
+  .c-ver { --cc: var(--s-water); }
+  .c-inf { --cc: var(--s-gas); }
+  .c-asm { --cc: var(--s-heat); }
+
+  /* ---------- numbered sequence ---------- */
+
+  ol.steps {
+    list-style: none;
+    padding: 0;
+    margin: 1.4rem 0 1rem;
+    counter-reset: step;
+    max-width: var(--measure);
+  }
+  ol.steps > li {
+    counter-increment: step;
+    position: relative;
+    padding-left: 3.1rem;
+    margin-bottom: 1.15rem;
+  }
+  ol.steps > li::before {
+    content: counter(step, decimal-leading-zero);
+    position: absolute;
+    left: 0;
+    top: 0.15em;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 0.78rem;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: var(--accent);
+    border: 1px solid var(--rule);
+    border-radius: 2px;
+    padding: 0.12rem 0.38rem;
+    background: var(--surface);
+  }
+  ol.steps b {
+    font-family: Archivo, sans-serif;
+    font-size: 0.95rem;
+    font-weight: 600;
+    display: block;
+    margin-bottom: 0.1rem;
+    color: var(--ink);
+  }
+
+  /* ---------- code ---------- */
+
+  pre {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    padding: 1rem 1.15rem;
+    overflow-x: auto;
+    font-size: 0.8rem;
+    line-height: 1.62;
+    margin: 1.1rem 0 1.6rem;
+    color: var(--ink-2);
+  }
+  pre b { color: var(--ink); font-weight: 500; }
+  pre i { color: var(--ink-3); font-style: normal; }
+
+  /* ---------- legend ---------- */
+
+  .legend {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+    gap: 0 1.6rem;
+    margin: 1.3rem 0 0.6rem;
+    padding: 1.1rem 1.3rem;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+  }
+  .legend div {
+    display: flex;
+    align-items: baseline;
+    gap: 0.55rem;
+    padding: 0.34rem 0;
+    font-family: Archivo, sans-serif;
+    font-size: 0.85rem;
+  }
+  .legend .sys {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 0.72rem;
+    color: var(--ink-3);
+    margin-left: auto;
+    white-space: nowrap;
+  }
+
+  footer {
+    margin-top: 4.5rem;
+    padding-top: 1.4rem;
+    border-top: 1px solid var(--rule);
+    font-family: Archivo, sans-serif;
+    font-size: 0.8rem;
+    color: var(--ink-3);
+    max-width: var(--measure);
+  }
+
+  @media (max-width: 34rem) {
+    body { font-size: 16px; }
+    .svc { padding-left: 1rem; }
+    .sec-head { flex-wrap: wrap; }
+    .sec-head .kicker { margin-left: 0; }
+  }
+</style>
+
+<div class="wrap">
+
+<header class="masthead">
+  <p class="eyebrow">Bonsai / IFC4 — modelling convention</p>
+  <h1>House As-Built Schema</h1>
+  <p class="standfirst">A structure for recording every cable, pipe, duct and device in an existing dwelling as one IFC file — geometry where it helps you find things, properties where it helps you understand them.</p>
+  <div class="meta-strip">
+    <span><b>Schema</b> IFC4 ADD2</span>
+    <span><b>Authoring</b> Blender + Bonsai</span>
+    <span><b>Scope</b> As-built record, no design calcs</span>
+    <span><b>Property prefix</b> ASB_</span>
+  </div>
+</header>
+
+<section id="confidence">
+  <div class="sec-head">
+    <h2>Confidence comes first</h2>
+    <span class="kicker">The governing rule</span>
+  </div>
+
+  <p>You want cable routes drawn in 3D, roughly. That is the right call — a line you can see beats a note that says <em>"kitchen ring, somewhere in the north wall"</em>. But a drawn line makes an implicit promise, and in six years you will not remember which lines you actually saw and which you reasoned out.</p>
+
+  <p>So every element in the model carries a <code>Confidence</code> value, and nothing gets modelled without one. This single property is what makes a rough model safe instead of dangerous.</p>
+
+  <div class="chips">
+    <div class="chipcard c-ver">
+      <span class="chip">Verified</span>
+      <p>You saw it with your own eyes — open wall, lifted floor, photograph in the folder. Position trusted to a few centimetres.</p>
+    </div>
+    <div class="chipcard c-inf">
+      <span class="chip">Inferred</span>
+      <p>Not seen, but pinned down by hard evidence: both ends are known, a detector traced it, the plaster scar is visible, the conduit stub is exposed at one end.</p>
+    </div>
+    <div class="chipcard c-asm">
+      <span class="chip">Assumed</span>
+      <p>Drawn by convention alone — the installation-zone rule below. It connects the right two points and is probably close. Never drill on this without checking.</p>
+    </div>
+  </div>
+
+  <div class="rule-box">
+    <h4>Make it visible, not just stored</h4>
+    <p>Give each confidence level its own Blender material — solid for verified, and a translucent or wireframe-ish treatment for assumed. When you open the model to decide where to drill, the distinction has to hit you before you read a property panel. Bonsai's search-and-colour tools can drive this off the property directly, so it stays in sync as you upgrade guesses to observations.</p>
+  </div>
+</section>
+
+<section id="services">
+  <div class="sec-head">
+    <h2>The seven systems</h2>
+    <span class="kicker">Colour coding</span>
+  </div>
+
+  <p>Every distribution element belongs to exactly one <code>IfcDistributionSystem</code>. Create these seven up front and never let an element sit outside one — system membership is what turns a pile of geometry into something you can query. The colours are the real pipeline identification colours from BS 1710 / DIN 2403, so the model reads the same way the labels on the actual pipes do.</p>
+
+  <div class="legend">
+    <div class="s-elec"><span class="swatch"></span>Electrical power<span class="sys">ELECTRICAL</span></div>
+    <div class="s-elec"><span class="swatch"></span>Lighting<span class="sys">LIGHTING</span></div>
+    <div class="s-water"><span class="swatch"></span>Cold water<span class="sys">DOMESTICCOLDWATER</span></div>
+    <div class="s-heat"><span class="swatch"></span>Hot water<span class="sys">DOMESTICHOTWATER</span></div>
+    <div class="s-heat"><span class="swatch"></span>Heating<span class="sys">HEATING</span></div>
+    <div class="s-drain"><span class="swatch"></span>Drainage<span class="sys">DRAINAGE</span></div>
+    <div class="s-gas"><span class="swatch"></span>Gas<span class="sys">GAS</span></div>
+    <div class="s-vent"><span class="swatch"></span>Ventilation<span class="sys">VENTILATION</span></div>
+    <div class="s-data"><span class="swatch"></span>Data &amp; comms<span class="sys">DATA</span></div>
+  </div>
+
+  <p>Below each electrical system sit <code>IfcDistributionCircuit</code> groups — one per breaker. A circuit is itself a system, so it nests cleanly, and it is the object that carries the breaker rating, the cable spec and the schedule reference. Underfloor heating loops work the same way: one circuit per loop, off the manifold.</p>
+</section>
+
+<section id="spine">
+  <div class="sec-head">
+    <h2>Spatial spine and naming</h2>
+    <span class="kicker">Set up once</span>
+  </div>
+
+  <p>Get this right before you model a single pipe. Every query you will ever write depends on it, and retrofitting containment across a few hundred elements is miserable.</p>
+
+  <pre><b>IfcProject</b>            "Herenstraat 14"
+└ <b>IfcSite</b>
+  └ <b>IfcBuilding</b>
+    ├ <b>IfcBuildingStorey</b>  "-1 Basement"  elevation -2600
+    ├ <b>IfcBuildingStorey</b>  "0 Ground"     elevation 0
+    │ └ <b>IfcSpace</b>         "0.03 Kitchen"
+    │   └ <i>contained: outlets, switches, terminals, cable in this room</i>
+    ├ <b>IfcBuildingStorey</b>  "1 First"      elevation 2900
+    └ <b>IfcBuildingStorey</b>  "2 Attic"      elevation 5700</pre>
+
+  <p>Model an <code>IfcSpace</code> for every room including cupboards, the meter cupboard and the crawl space, and contain each element in the space it physically sits in. Elements that cross rooms — a riser, a cable run — go in the storey; keep their room relationships in properties instead.</p>
+
+  <h4>Naming convention</h4>
+
+  <div class="tw">
+    <table>
+      <thead><tr><th>Object</th><th>Pattern</th><th>Example</th></tr></thead>
+      <tbody>
+        <tr><td>Storey</td><td><code>&lt;level&gt; &lt;name&gt;</code></td><td><code>0 Ground</code></td></tr>
+        <tr><td>Space</td><td><code>&lt;level&gt;.&lt;nn&gt; &lt;name&gt;</code></td><td><code>0.03 Kitchen</code></td></tr>
+        <tr><td>Electrical circuit</td><td><code>E-C&lt;nn&gt;</code></td><td><code>E-C07</code></td></tr>
+        <tr><td>Electrical element</td><td><code>E-C&lt;nn&gt;-&lt;type&gt;-&lt;nn&gt;</code></td><td><code>E-C07-SKT-03</code></td></tr>
+        <tr><td>Water run</td><td><code>W-&lt;CW|HW&gt;-&lt;nn&gt;</code></td><td><code>W-HW-04</code></td></tr>
+        <tr><td>Heating loop</td><td><code>H-L&lt;nn&gt;</code></td><td><code>H-L02</code></td></tr>
+        <tr><td>Ventilation branch</td><td><code>V-&lt;SUP|EXT&gt;-&lt;nn&gt;</code></td><td><code>V-EXT-02</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="rule-box">
+    <h4>Put shared facts on the Type, instance facts on the occurrence</h4>
+    <p>This is the structural decision that decides whether the model stays maintainable. One <code>IfcCableSegmentType</code> named <code>NYM-J 3G2.5</code> carries the cores, cross-section and outer diameter, and two hundred cable occurrences reference it. If you later correct the cross-section, you correct it once. The occurrence carries only what is true of that one run: its circuit, its confidence, its photo, the date you surveyed it. The same split applies to every socket model, radiator model and valve model in the house.</p>
+  </div>
+</section>
+
+<section id="entities">
+  <div class="sec-head">
+    <h2>What each thing is, in IFC</h2>
+    <span class="kicker">Entity map</span>
+  </div>
+
+  <p>IFC4 has a specific entity for almost everything in a house. Using the right one is not pedantry — it is what makes the model queryable by anything other than you, and what stops you inventing seven names for a socket.</p>
+
+  <div class="svc s-elec">
+    <span class="svc-name"><span class="swatch"></span>Electrical</span>
+    <div class="tw">
+      <table>
+        <thead><tr><th>In the house</th><th>Entity</th><th>PredefinedType</th></tr></thead>
+        <tbody>
+          <tr><td>Consumer unit / fuse box</td><td><code class="ifc">IfcElectricDistributionBoard</code></td><td class="pdt">CONSUMERUNIT</td></tr>
+          <tr><td>Breaker, RCD, RCBO</td><td><code class="ifc">IfcProtectiveDevice</code></td><td class="pdt">CIRCUITBREAKER · RESIDUALCURRENTCIRCUITBREAKER</td></tr>
+          <tr><td>Socket outlet, data outlet</td><td><code class="ifc">IfcOutlet</code></td><td class="pdt">POWEROUTLET · DATAOUTLET · COMMUNICATIONSOUTLET</td></tr>
+          <tr><td>Light switch, dimmer</td><td><code class="ifc">IfcSwitchingDevice</code></td><td class="pdt">TOGGLESWITCH · DIMMERSWITCH</td></tr>
+          <tr><td>Luminaire</td><td><code class="ifc">IfcLightFixture</code></td><td class="pdt">POINTSOURCE · DIRECTIONSOURCE</td></tr>
+          <tr><td>Junction / pull box</td><td><code class="ifc">IfcJunctionBox</code></td><td class="pdt">POWER · DATA</td></tr>
+          <tr><td><strong>The cable itself</strong></td><td><code class="ifc">IfcCableSegment</code></td><td class="pdt">CABLESEGMENT</td></tr>
+          <tr><td>Conduit, trunking, tray</td><td><code class="ifc">IfcCableCarrierSegment</code></td><td class="pdt">CONDUITSEGMENT · CABLETRUNKINGSEGMENT</td></tr>
+          <tr><td>Fixed appliance (oven, washer)</td><td><code class="ifc">IfcElectricAppliance</code></td><td class="pdt">ELECTRICCOOKER · WASHINGMACHINE · DISHWASHER</td></tr>
+          <tr><td>Electricity meter</td><td><code class="ifc">IfcFlowMeter</code></td><td class="pdt">ENERGYMETER</td></tr>
+          <tr><td>PV panel · inverter · battery</td><td><code class="ifc">IfcSolarDevice</code> · <code class="ifc">IfcElectricConverter</code> · <code class="ifc">IfcElectricFlowStorageDevice</code></td><td class="pdt">SOLARPANEL · INVERTER · BATTERY</td></tr>
+          <tr><td>Smoke / CO detector</td><td><code class="ifc">IfcSensor</code></td><td class="pdt">SMOKESENSOR · GASSENSOR</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="svc s-water">
+    <span class="svc-name"><span class="swatch"></span>Water</span>
+    <div class="tw">
+      <table>
+        <thead><tr><th>In the house</th><th>Entity</th><th>PredefinedType</th></tr></thead>
+        <tbody>
+          <tr><td>Pipe run</td><td><code class="ifc">IfcPipeSegment</code></td><td class="pdt">RIGIDSEGMENT · FLEXIBLESEGMENT</td></tr>
+          <tr><td>Bend, tee, reducer</td><td><code class="ifc">IfcPipeFitting</code></td><td class="pdt">BEND · JUNCTION · TRANSITION</td></tr>
+          <tr><td>Stopcock, isolator, tap</td><td><code class="ifc">IfcValve</code></td><td class="pdt">STOPCOCK · ISOLATING · DRAWOFFCOCK · MIXING</td></tr>
+          <tr><td>Pressure reducer, non-return</td><td><code class="ifc">IfcValve</code></td><td class="pdt">PRESSUREREDUCING · CHECK</td></tr>
+          <tr><td>Basin, WC, bath, shower, sink</td><td><code class="ifc">IfcSanitaryTerminal</code></td><td class="pdt">WASHHANDBASIN · TOILETPAN · BATH · SHOWER · SINK</td></tr>
+          <tr><td>Cylinder, buffer, expansion vessel</td><td><code class="ifc">IfcTank</code></td><td class="pdt">STORAGE · EXPANSION</td></tr>
+          <tr><td>Water meter</td><td><code class="ifc">IfcFlowMeter</code></td><td class="pdt">WATERMETER</td></tr>
+          <tr><td>Softener, filter</td><td><code class="ifc">IfcFilter</code></td><td class="pdt">WATERFILTER</td></tr>
+          <tr><td>Manifold</td><td colspan="2"><em>No dedicated entity.</em> Wrap the fittings and valves in an <code class="ifc">IfcElementAssembly</code>, or model as <code class="ifc">IfcPipeFitting</code> / JUNCTION with the port mapping in properties.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="svc s-drain">
+    <span class="svc-name"><span class="swatch"></span>Drainage</span>
+    <div class="tw">
+      <table>
+        <thead><tr><th>In the house</th><th>Entity</th><th>PredefinedType</th></tr></thead>
+        <tbody>
+          <tr><td>Waste and soil pipe</td><td><code class="ifc">IfcPipeSegment</code></td><td class="pdt">RIGIDSEGMENT</td></tr>
+          <tr><td>Trap, gully, floor drain</td><td><code class="ifc">IfcWasteTerminal</code></td><td class="pdt">FLOORTRAP · GULLYTRAP · WASTEDISPOSALUNIT</td></tr>
+          <tr><td>Inspection chamber, sump</td><td><code class="ifc">IfcDistributionChamberElement</code></td><td class="pdt">INSPECTIONCHAMBER · SUMP · MANHOLE</td></tr>
+          <tr><td>Gutter, downpipe</td><td><code class="ifc">IfcPipeSegment</code></td><td class="pdt">GUTTER</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="svc s-heat">
+    <span class="svc-name"><span class="swatch"></span>Heating</span>
+    <div class="tw">
+      <table>
+        <thead><tr><th>In the house</th><th>Entity</th><th>PredefinedType</th></tr></thead>
+        <tbody>
+          <tr><td>Boiler</td><td><code class="ifc">IfcBoiler</code></td><td class="pdt">WATER</td></tr>
+          <tr><td>Radiator, convector</td><td><code class="ifc">IfcSpaceHeater</code></td><td class="pdt">RADIATOR · CONVECTOR</td></tr>
+          <tr><td>Underfloor loop</td><td><code class="ifc">IfcPipeSegment</code> in an <code class="ifc">IfcDistributionCircuit</code></td><td class="pdt">FLEXIBLESEGMENT</td></tr>
+          <tr><td>Circulation pump</td><td><code class="ifc">IfcPump</code></td><td class="pdt">CIRCULATOR</td></tr>
+          <tr><td>Thermostat, zone controller</td><td><code class="ifc">IfcController</code></td><td class="pdt">PROPORTIONAL · MULTIPOSITION</td></tr>
+          <tr><td>Heat pump</td><td colspan="2"><em>No dedicated entity.</em> Use <code class="ifc">IfcUnitaryEquipment</code> / SPLITSYSTEM and record the real machine type in properties — a judgement call every IFC modeller makes differently, so write yours down.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="svc s-vent">
+    <span class="svc-name"><span class="swatch"></span>Ventilation</span>
+    <div class="tw">
+      <table>
+        <thead><tr><th>In the house</th><th>Entity</th><th>PredefinedType</th></tr></thead>
+        <tbody>
+          <tr><td>MVHR / extract unit</td><td><code class="ifc">IfcUnitaryEquipment</code></td><td class="pdt">AIRHANDLER</td></tr>
+          <tr><td>Duct run</td><td><code class="ifc">IfcDuctSegment</code></td><td class="pdt">RIGIDSEGMENT · FLEXIBLESEGMENT</td></tr>
+          <tr><td>Bend, plenum, tee</td><td><code class="ifc">IfcDuctFitting</code></td><td class="pdt">BEND · JUNCTION</td></tr>
+          <tr><td>Valve, grille, diffuser</td><td><code class="ifc">IfcAirTerminal</code></td><td class="pdt">DIFFUSER · GRILLE · REGISTER · LOUVRE</td></tr>
+          <tr><td>Extract fan</td><td><code class="ifc">IfcFan</code></td><td class="pdt">CENTRIFUGALBACKWARDCURVED · TUBEAXIAL</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="svc s-gas">
+    <span class="svc-name"><span class="swatch"></span>Gas</span>
+    <div class="tw">
+      <table>
+        <thead><tr><th>In the house</th><th>Entity</th><th>PredefinedType</th></tr></thead>
+        <tbody>
+          <tr><td>Gas pipe</td><td><code class="ifc">IfcPipeSegment</code></td><td class="pdt">RIGIDSEGMENT</td></tr>
+          <tr><td>Gas cock, appliance tap</td><td><code class="ifc">IfcValve</code></td><td class="pdt">GASCOCK · GASTAP</td></tr>
+          <tr><td>Gas meter</td><td><code class="ifc">IfcFlowMeter</code></td><td class="pdt">GASMETER</td></tr>
+          <tr><td>Hob, gas fire</td><td><code class="ifc">IfcBurner</code></td><td class="pdt">—</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="svc s-data">
+    <span class="svc-name"><span class="swatch"></span>Data &amp; comms</span>
+    <div class="tw">
+      <table>
+        <thead><tr><th>In the house</th><th>Entity</th><th>PredefinedType</th></tr></thead>
+        <tbody>
+          <tr><td>Patch panel, switch, router, AP</td><td><code class="ifc">IfcCommunicationsAppliance</code></td><td class="pdt">NETWORKHUB · GATEWAY · ANTENNA</td></tr>
+          <tr><td>Data / coax outlet</td><td><code class="ifc">IfcOutlet</code></td><td class="pdt">DATAOUTLET · AUDIOVISUALOUTLET</td></tr>
+          <tr><td>Data cable</td><td><code class="ifc">IfcCableSegment</code></td><td class="pdt">CABLESEGMENT · OPTICALCABLESEGMENT</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="psets">
+  <div class="sec-head">
+    <h2>Property sets</h2>
+    <span class="kicker">The ASB_ family</span>
+  </div>
+
+  <div class="rule-box">
+    <h4>Never name a custom set <code>Pset_…</code></h4>
+    <p>The <code>Pset_</code> and <code>Qto_</code> prefixes are reserved by buildingSMART for the standard sets. Custom sets need your own prefix — <code>ASB_</code> for as-built here. Use the standard sets where they genuinely fit (<code>Pset_ManufacturerTypeInformation</code>, <code>Pset_ElectricalDeviceCommon</code>, <code>Pset_ValveTypeCommon</code>) and put everything else in the six sets below. Six is enough; resist the urge to invent a set per entity, because every extra set is another thing to remember to fill in.</p>
+  </div>
+
+  <h3>ASB_Common — on every single element</h3>
+  <p>The one set that is genuinely non-negotiable. If an element does not have this, it is not finished.</p>
+
+  <div class="tw">
+    <table>
+      <thead><tr><th>Property</th><th>Type</th><th>Values / example</th><th>Lives on</th></tr></thead>
+      <tbody>
+        <tr><td><code>Confidence</code></td><td>IfcLabel</td><td><code>VERIFIED</code> · <code>INFERRED</code> · <code>ASSUMED</code></td><td>occurrence</td></tr>
+        <tr><td><code>SurveyedOn</code></td><td>IfcDate</td><td><code>2026-03-14</code></td><td>occurrence</td></tr>
+        <tr><td><code>Concealed</code></td><td>IfcBoolean</td><td>true if buried in wall, floor or ceiling</td><td>occurrence</td></tr>
+        <tr><td><code>AccessVia</code></td><td>IfcText</td><td><code>Hatch in 1.02 cupboard floor</code></td><td>occurrence</td></tr>
+        <tr><td><code>PhotoRef</code></td><td>IfcLabel</td><td><code>2026-03-14_kitchen_north_open</code></td><td>occurrence</td></tr>
+        <tr><td><code>Notes</code></td><td>IfcText</td><td>free text — where the model lies to you</td><td>occurrence</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>ASB_Circuit — on <code>IfcDistributionCircuit</code></h3>
+  <p>The consumer unit schedule, but living inside the model instead of on a sticker inside the door.</p>
+
+  <div class="tw">
+    <table>
+      <thead><tr><th>Property</th><th>Type</th><th>Values / example</th></tr></thead>
+      <tbody>
+        <tr><td><code>CircuitRef</code></td><td>IfcLabel</td><td><code>C07</code> — matches the physical label</td></tr>
+        <tr><td><code>BoardRef</code></td><td>IfcLabel</td><td><code>DB-MAIN</code></td></tr>
+        <tr><td><code>ProtectionType</code></td><td>IfcLabel</td><td><code>MCB B16</code> · <code>RCBO B16 30mA</code></td></tr>
+        <tr><td><code>RatedCurrent</code></td><td>IfcElectricCurrentMeasure</td><td><code>16</code></td></tr>
+        <tr><td><code>RcdGroup</code></td><td>IfcLabel</td><td><code>RCD-1</code> — which RCD it sits behind</td></tr>
+        <tr><td><code>Phase</code></td><td>IfcLabel</td><td><code>L1</code> · <code>L2</code> · <code>L3</code></td></tr>
+        <tr><td><code>Serves</code></td><td>IfcText</td><td><code>Kitchen sockets + dishwasher</code></td></tr>
+        <tr><td><code>Topology</code></td><td>IfcLabel</td><td><code>RADIAL</code> · <code>RING</code> · <code>SPUR</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>ASB_Cable — split across type and occurrence</h3>
+
+  <div class="tw">
+    <table>
+      <thead><tr><th>Property</th><th>Type</th><th>Values / example</th><th>Lives on</th></tr></thead>
+      <tbody>
+        <tr><td><code>Designation</code></td><td>IfcLabel</td><td><code>NYM-J 3G2.5</code> · <code>XVB 5G6</code> · <code>Cat6 U/UTP</code></td><td>type</td></tr>
+        <tr><td><code>Cores</code></td><td>IfcLabel</td><td><code>3G2.5</code> — cores and earth</td><td>type</td></tr>
+        <tr><td><code>CrossSection</code></td><td>IfcAreaMeasure</td><td><code>2.5</code> mm²</td><td>type</td></tr>
+        <tr><td><code>SheathColour</code></td><td>IfcLabel</td><td><code>grey</code> — what you'll actually see</td><td>type</td></tr>
+        <tr><td><code>InConduit</code></td><td>IfcBoolean</td><td>true if drawn in flexible conduit — meaning replaceable</td><td>occurrence</td></tr>
+        <tr><td><code>ConduitRef</code></td><td>IfcLabel</td><td>GlobalId or name of the carrier segment</td><td>occurrence</td></tr>
+        <tr><td><code>RouteBasis</code></td><td>IfcLabel</td><td><code>OBSERVED</code> · <code>TRACED</code> · <code>ZONE_RULE</code> · <code>SHORTEST_PATH</code></td><td>occurrence</td></tr>
+        <tr><td><code>EmbedmentDepth</code></td><td>IfcLengthMeasure</td><td><code>15</code> mm below finished surface</td><td>occurrence</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p><code>RouteBasis</code> and <code>Confidence</code> are not duplicates. Confidence says how much to trust the line; RouteBasis says <em>why</em> it is where it is, which is what tells future-you whether re-surveying would improve it.</p>
+
+  <h3>ASB_Pipe — pipes, ducts and their fittings</h3>
+
+  <div class="tw">
+    <table>
+      <thead><tr><th>Property</th><th>Type</th><th>Values / example</th><th>Lives on</th></tr></thead>
+      <tbody>
+        <tr><td><code>Material</code></td><td>IfcLabel</td><td><code>Cu</code> · <code>PEX</code> · <code>PE-RT/AL</code> · <code>PVC</code> · <code>galvanised steel</code></td><td>type</td></tr>
+        <tr><td><code>NominalSize</code></td><td>IfcLabel</td><td><code>DN15</code> · <code>15x1</code> · <code>Ø125</code></td><td>type</td></tr>
+        <tr><td><code>OuterDiameter</code></td><td>IfcLengthMeasure</td><td><code>15</code> mm — what a detector or a clamp sees</td><td>type</td></tr>
+        <tr><td><code>JointType</code></td><td>IfcLabel</td><td><code>press</code> · <code>soldered</code> · <code>compression</code> · <code>push-fit</code></td><td>type</td></tr>
+        <tr><td><code>Insulated</code></td><td>IfcBoolean</td><td>—</td><td>occurrence</td></tr>
+        <tr><td><code>Buried</code></td><td>IfcBoolean</td><td>true in screed or below ground</td><td>occurrence</td></tr>
+        <tr><td><code>FlowDirection</code></td><td>IfcLabel</td><td><code>FLOW</code> · <code>RETURN</code> · <code>SUPPLY</code> · <code>EXTRACT</code></td><td>occurrence</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>ASB_Isolation — on every valve, cock and stopcock</h3>
+  <p>Small set, disproportionate value. This is the one you read at eleven at night with water coming through a ceiling.</p>
+
+  <div class="tw">
+    <table>
+      <thead><tr><th>Property</th><th>Type</th><th>Values / example</th></tr></thead>
+      <tbody>
+        <tr><td><code>Isolates</code></td><td>IfcText</td><td><code>All cold water, ground floor</code></td></tr>
+        <tr><td><code>NormalPosition</code></td><td>IfcLabel</td><td><code>OPEN</code> · <code>CLOSED</code></td></tr>
+        <tr><td><code>OperationDirection</code></td><td>IfcText</td><td><code>Quarter turn clockwise to close</code></td></tr>
+        <tr><td><code>Accessible</code></td><td>IfcBoolean</td><td>false if you need to lift a floorboard first</td></tr>
+        <tr><td><code>ToolRequired</code></td><td>IfcLabel</td><td><code>none</code> · <code>meter key</code> · <code>17mm spanner</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>ASB_Asset — on appliances, boilers, pumps, boards</h3>
+  <p>Everything you would otherwise keep in a drawer of manuals. Pair it with the standard <code>Pset_ManufacturerTypeInformation</code>, which already holds manufacturer, model and production year — put those there, and only the rest here.</p>
+
+  <div class="tw">
+    <table>
+      <thead><tr><th>Property</th><th>Type</th><th>Values / example</th></tr></thead>
+      <tbody>
+        <tr><td><code>SerialNumber</code></td><td>IfcIdentifier</td><td><code>7748291-0034</code></td></tr>
+        <tr><td><code>InstalledOn</code></td><td>IfcDate</td><td><code>2019-11-08</code></td></tr>
+        <tr><td><code>InstalledBy</code></td><td>IfcLabel</td><td>the firm, for warranty claims</td></tr>
+        <tr><td><code>WarrantyUntil</code></td><td>IfcDate</td><td><code>2029-11-08</code></td></tr>
+        <tr><td><code>ServiceIntervalMonths</code></td><td>IfcInteger</td><td><code>12</code></td></tr>
+        <tr><td><code>LastServiced</code></td><td>IfcDate</td><td><code>2026-02-19</code></td></tr>
+        <tr><td><code>DocumentRef</code></td><td>IfcLabel</td><td>manual filename in <code>docs/</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="routing">
+  <div class="sec-head">
+    <h2>Drawing cable you cannot see</h2>
+    <span class="kicker">The zone rule</span>
+  </div>
+
+  <p>Most domestic cable is concealed, and you still want a line. The convention that makes those lines defensible is the installation-zone rule from <strong>DIN 18015-3</strong> — widely followed across Dutch and Belgian practice too, though NEN 1010 itself is less prescriptive about zones than the German standard is.</p>
+
+  <p>The rule says concealed cable runs only in defined bands, so that anyone drilling knows where not to. When you do not know a route, draw it through those bands and mark it <code>ASSUMED</code> / <code>ZONE_RULE</code>:</p>
+
+  <div class="tw">
+    <table>
+      <thead><tr><th>Zone</th><th>Band</th><th>Measured from</th></tr></thead>
+      <tbody>
+        <tr><td>Horizontal, low</td><td>150–450 mm</td><td>above finished floor level</td></tr>
+        <tr><td>Horizontal, high</td><td>150–450 mm</td><td>below finished ceiling</td></tr>
+        <tr><td>Horizontal, worktop</td><td>1000–1300 mm</td><td>above FFL — kitchens and utility rooms</td></tr>
+        <tr><td>Vertical</td><td>100–300 mm</td><td>from door and window reveals, and internal corners</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>Two honest caveats. Older housing stock predates the standard and installers took shortcuts — a diagonal run to a ceiling rose is common in pre-1980 work. And in much of Dutch practice cable simply drops or rises straight from the accessory to the nearest zone, which is a second reasonable default. Pick one convention, record which you used in <code>Notes</code>, and stay consistent.</p>
+
+  <h3>How to model the run itself</h3>
+
+  <ul>
+    <li><strong>Sweep a profile along a polyline.</strong> Draw the route as an edge path in Blender, then let Bonsai build the swept solid from a circular profile matching the cable's real outer diameter. A 3 × 2.5 mm² sheathed cable is roughly 10–12 mm across — that is small enough to be honest and big enough to see.</li>
+    <li><strong>Model conduit as a separate element.</strong> Where cable is drawn into flexible conduit, model the <code>IfcCableCarrierSegment</code> as the geometry and keep the <code>IfcCableSegment</code> as a colinear element inside it. It looks like duplication, and it is worth it: conduit means the cable is replaceable, which is the single most useful fact about a run when you are planning work.</li>
+    <li><strong>Do not model conductors.</strong> One element per cable, cores recorded as a property. Modelling individual cores is where this project dies.</li>
+    <li><strong>Snap to the zone bands.</strong> Put the band elevations on a Blender empty or a construction plane so assumed runs land on exactly the same heights every time. Consistency is what makes the assumed lines useful in aggregate even when any single one might be off.</li>
+  </ul>
+
+  <div class="rule-box">
+    <h4>Upgrade guesses when walls open</h4>
+    <p>Every time a wall, floor or ceiling is opened for any reason, that is a free survey. Photograph it, move the affected runs to their true position, and change <code>Confidence</code> to <code>VERIFIED</code>. Over years, the model converges on the truth — but only if the assumed lines were there to be corrected in the first place. That is the argument for drawing them.</p>
+  </div>
+</section>
+
+<section id="order">
+  <div class="sec-head">
+    <h2>Survey order</h2>
+    <span class="kicker">Do it in this sequence</span>
+  </div>
+
+  <p>The order matters because each step gives the next one somewhere to attach. Working outside-in also means that if you stop halfway, what you have is still coherent.</p>
+
+  <ol class="steps">
+    <li><b>Photograph everything open, before anything else</b> Any wall, floor or ceiling currently accessible. Named by room, orientation and date. This is the one step that cannot be redone later, and it outranks the model itself in value.</li>
+    <li><b>Shell and storeys</b> Walls, floors, roof, stairs. As-built to ±2 cm is entirely good enough — you are building a container, not a construction drawing.</li>
+    <li><b>Spaces</b> One <code>IfcSpace</code> per room, numbered. Include cupboards, meter cupboard, crawl space, loft.</li>
+    <li><b>The origins</b> Consumer unit, water meter and main stopcock, gas meter, boiler, manifolds, MVHR unit, patch panel. Every run in the house terminates at one of these, so they are your index. Model them properly, with full <code>ASB_Asset</code> data and photographs of every label.</li>
+    <li><b>Circuits and systems, before any cable</b> Create the <code>IfcDistributionCircuit</code> for every breaker and fill in <code>ASB_Circuit</code> from the physical schedule. You now have somewhere for each cable to belong the moment you draw it.</li>
+    <li><b>Terminals</b> Every socket, switch, luminaire, tap, radiator, air valve, drain. Position them accurately — these you can see, so there is no excuse for guessing, and they anchor the runs.</li>
+    <li><b>Runs, verified first</b> Everything you have observed or photographed. Then the traced ones. Then, last, the zone-rule guesses — by which point the remaining unknowns are a small and clearly bounded set.</li>
+    <li><b>Validate, then commit</b> Run the IDS check below, fix what it flags, commit. Repeat after every session.</li>
+  </ol>
+</section>
+
+<section id="files">
+  <div class="sec-head">
+    <h2>Files, photos and version control</h2>
+    <span class="kicker">Around the model</span>
+  </div>
+
+  <pre>house/
+├ <b>house.ifc</b>              <i>the model — IFC-SPF, plain text</i>
+├ <b>house.blend</b>            <i>Blender working file (optional; IFC is the source of truth)</i>
+├ photos/
+│ └ 2026-03-14_0.03-kitchen_north_open.jpg
+├ docs/
+│ ├ consumer-unit-schedule.pdf
+│ └ boiler-manual-nefit-9000.pdf
+└ ids/
+  └ as-built.ids            <i>the completeness rules</i></pre>
+
+  <p>Attach photos and manuals with <code>IfcDocumentReference</code> using <strong>relative</strong> paths (<code>./photos/…</code>) via <code>IfcRelAssociatesDocument</code>. Relative matters: absolute paths break the moment the folder moves or someone else opens it. Keep <code>ASB_Common.PhotoRef</code> as a plain filename stem as well, because a text property survives things a formal reference does not.</p>
+
+  <p><strong>Put the whole folder in git.</strong> IFC-SPF is text, so diffs work, and the history tells you when each fact entered the model — which for an as-built record is close to the point of the exercise. The diffs are noisy (GUIDs, line renumbering), so treat commits as save points rather than reviewable patches. Photos and PDFs want git-lfs once the folder gets large.</p>
+</section>
+
+<section id="validate">
+  <div class="sec-head">
+    <h2>Keeping yourself honest</h2>
+    <span class="kicker">IDS and queries</span>
+  </div>
+
+  <p>A model this size will drift — elements land without a circuit, confidence goes unset, a room gets skipped. Rather than relying on discipline, declare the rules and check them. <strong>IDS</strong> (Information Delivery Specification) is the buildingSMART standard for exactly this, and Bonsai can author and audit against one.</p>
+
+  <pre>&lt;<b>specification</b> name="Every outlet declares its circuit" ifcVersion="IFC4"&gt;
+  &lt;<b>applicability</b>&gt;
+    &lt;entity&gt;&lt;name&gt;&lt;simpleValue&gt;IFCOUTLET&lt;/simpleValue&gt;&lt;/name&gt;&lt;/entity&gt;
+  &lt;/<b>applicability</b>&gt;
+  &lt;<b>requirements</b>&gt;
+    &lt;property dataType="IFCLABEL" cardinality="required"&gt;
+      &lt;propertySet&gt;&lt;simpleValue&gt;ASB_Circuit&lt;/simpleValue&gt;&lt;/propertySet&gt;
+      &lt;baseName&gt;&lt;simpleValue&gt;CircuitRef&lt;/simpleValue&gt;&lt;/baseName&gt;
+    &lt;/property&gt;
+  &lt;/<b>requirements</b>&gt;
+&lt;/<b>specification</b>&gt;</pre>
+
+  <p><em>Element shapes vary slightly between IDS versions — check the exact schema your Bonsai build ships with.</em> Three rules are enough to start: every distribution element has <code>ASB_Common.Confidence</code>; every outlet, switch and luminaire has a <code>CircuitRef</code>; every valve has <code>ASB_Isolation.Isolates</code>.</p>
+
+  <p>For anything IDS cannot express, query the file directly:</p>
+
+  <pre>import ifcopenshell
+import ifcopenshell.util.element as el
+
+f = ifcopenshell.open("house.ifc")
+
+<i># everything still resting on a guess, by system</i>
+for e in f.by_type("IfcDistributionElement"):
+    p = el.get_psets(e)
+    if p.get("ASB_Common", {}).get("Confidence") == "ASSUMED":
+        print(e.is_a(), e.Name)
+
+<i># circuits with no cable modelled yet</i>
+for c in f.by_type("IfcDistributionCircuit"):
+    members = [m for g in c.IsGroupedBy for m in g.RelatedObjects]
+    if not any(m.is_a("IfcCableSegment") for m in members):
+        print("no cable:", c.Name)</pre>
+
+  <p>The second query is the useful one during the build — it tells you exactly how much of the house is still undocumented, in a number you can watch go down.</p>
+</section>
+
+<section id="scope">
+  <div class="sec-head">
+    <h2>What not to model</h2>
+    <span class="kicker">Finishability</span>
+  </div>
+
+  <p>The failure mode for this project is not inaccuracy, it is abandonment at forty percent. Everything below is deliberately excluded, and the model is better for it:</p>
+
+  <ul>
+    <li><strong>Individual conductors</strong> inside a cable — a property, not geometry.</li>
+    <li><strong>Every pipe fitting.</strong> Model bends as part of the run's polyline. Only model a fitting as its own element when you would need to <em>find</em> it: a valve, a manifold, a buried junction, a cleanout.</li>
+    <li><strong>Furniture, finishes, joinery</strong> — none of it is a service, all of it is work.</li>
+    <li><strong>Accurate wall build-ups.</strong> A single-layer wall at the right thickness is fine. You are not doing thermal analysis.</li>
+    <li><strong>Runs with no evidence and no applicable rule.</strong> If you cannot justify a route from either observation or the zone convention, leave it out and note the gap on the circuit instead. An honest blank beats an invented line, because an invented line is indistinguishable from a real one once you have forgotten.</li>
+  </ul>
+</section>
+
+<footer>
+  <p>Entity names and predefined types follow IFC4 ADD2. Installation zones from DIN 18015-3; service identification colours from BS 1710 / DIN 2403. Heat pumps and manifolds have no dedicated IFC4 entity — the mappings given for those are conventions, not standards, so record whichever you choose in the project description.</p>
+</footer>
+
+</div>
