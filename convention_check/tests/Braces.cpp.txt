@@ -1,0 +1,348 @@
+// Fixture for convention_check --test-expect (not compiled): the brace rules. Every line whose comment carries
+// the expect marker must be reported, and no other line. The cases follow CONVENTIONS 3.1, 3.1.1 and 3.1.2.
+
+void SingleStatements()
+{
+    if (count == 0)
+        return;
+
+    for (std::uint32_t i{}; i < count; ++i)
+        Update(i);
+
+    while (!Done())
+        Step();
+
+    if (mode == Operation)  // one statement wrapped over two lines: still no braces
+        ImGui::Text("Admiral: %s > %s (%.0f s)", NameOf(f.op).data(),
+                    double(f.opStageTime));
+
+    if (count == 0)
+    {
+        Log("empty");
+        return;
+    }
+
+    if (count == 0)  // expect-error: one statement in braces
+    {
+        return;
+    }
+
+    for (int i{}; i < n; ++i)  // expect-error
+    {
+        Update(i);
+    }
+
+    while (Busy())  // expect-error
+    {
+        Wait(
+            1);
+    }
+}
+
+void Chains()
+{
+    if (alive)
+        Update();
+    else
+        Remove();
+
+    if (alive)
+    {
+        Update();
+        Draw();
+    }
+    else
+        Remove();
+
+    if (alive)
+        Update();
+    else if (visible)
+        Draw();
+    else
+    {
+        Log("dead and hidden");
+        Remove();
+    }
+
+    if (alive)
+    {
+        if (visible)
+            Draw();
+        else
+            Hide();
+    }
+
+    if (alive)
+        Update();
+    else  // expect-error: single statement
+    {
+        Remove();
+    }
+
+    if (alive)
+        Update();
+    else if (visible)  // expect-error
+    {
+        Draw();
+    }
+
+    if (selectedOnly)
+        Update(selected);
+    else
+    {
+        for (const Entity e : entities)
+            Update(e);
+    }
+
+    if (selectedOnly)
+        Update(selected);
+    else  // expect-error: contains a loop
+        for (const Entity e : entities)
+            Update(e);
+}
+
+void Nesting()
+{
+    if (ImGui::BeginChild("timeline", ImVec2(0, 0)))
+    {
+        for (std::size_t i{log.entries.size()}; i-- > 0;)
+            TimelineLine(log.entries[i]);
+    }
+
+    for (int y{}; y < rows; ++y)
+        for (int x{}; x < cols; ++x)
+            Plot(x, y);
+
+    for (int y{}; y < rows; ++y)
+        for (int x{}; x < cols; ++x)
+            if (IsFree(x, y))
+                Mark(x, y);
+
+    for (const Entity e : entities)
+        if (IsAlive(e))
+            Report(e, "alive at the end of the frame with a long message that does not fit",
+                   w.Get<Position>(e));
+
+    for (const Group& g : groups)
+    {
+        if (g.active)
+        {
+            for (const Entity e : g.members)
+                Update(e);
+        }
+    }
+
+    for (const Entity e : entities)
+    {
+        if (IsAlive(e))
+            Update(e);
+        else
+            Remove(e);
+    }
+
+    for (int y{}; y < rows; ++y)
+    {
+        for (int x{}; x < cols; ++x)
+        {
+            Clear(x, y);
+            Mark(x, y);
+        }
+    }
+
+    // Wrong
+    if (alive)  // expect-error: an if containing an if
+        if (visible)
+            Draw();
+
+    for (int y{}; y < rows; ++y)  // expect-error: the inner block has braces
+        for (int x{}; x < cols; ++x)
+        {
+            Clear(x, y);
+            Mark(x, y);
+        }
+
+    for (const Entity e : entities)  // expect-error: if / else inside
+        if (IsAlive(e))
+            Update(e);
+        else
+            Remove(e);
+
+    for (const Group& g : groups)  // expect-error: the if contains a loop
+        if (g.active)
+        {
+            for (const Entity e : g.members)
+                Update(e);
+        }
+
+    for (int y{}; y < rows; ++y)  // expect-error: loops nest freely, no braces needed
+    {
+        for (int x{}; x < cols; ++x)
+            Plot(x, y);
+    }
+
+    for (const Entity e : entities)  // expect-error: an if without else, one statement
+    {
+        if (IsAlive(e))
+            Update(e);
+    }
+
+    while (Running())  // expect-error: braces needed three levels down, so on every level above
+        for (int y{}; y < rows; ++y)  // expect-error
+            for (int x{}; x < cols; ++x)  // expect-error
+                if (IsFree(x, y))
+                {
+                    Clear(x, y);
+                    Mark(x, y);
+                }
+}
+
+void Other()
+{
+    // A statement containing a multi-line lambda counts as several statements.
+    for (const Group& g : groups)
+    {
+        g.members.Each(
+            [&](const Position& p)
+            {
+                sum = sum + p;
+                ++seen;
+            });
+    }
+
+    for (const Group& g : groups)  // expect-error
+        g.members.Each(
+            [&](const Position& p)
+            {
+                sum = sum + p;
+            });
+
+    if (ready)  // expect-error: also inside a loop chain's leaf
+        for (const Group& g : groups)  // expect-error
+            if (g.active)  // expect-error
+                g.Each([&](Entity e)
+                       {
+                           Use(e);
+                       });
+
+    // A short lambda on one line, or with its body on the line after its head (3.1.3), is one statement.
+    for (const Group& g : groups)
+        g.members.Each([&](const Position& p) { sum = sum + p; });
+
+    if (ready)
+        const auto away = [&](ecs::Entity, std::size_t i)
+        { return corner - game::Vec2{float(i % 20) * 40, float(i / 20) * 40}; };
+
+    // A brace initialiser over several lines is not a block.
+    if (ready)
+        Spawn(Config{
+            .count = 3,
+            .seed = 9,
+        });
+
+    // Control flow inside a lambda is checked on its own.
+    auto visit = [&](int v)
+    {
+        if (v > 0)  // expect-error
+        {
+            Use(v);
+        }
+    };
+
+    // switch and try count as nested blocks.
+    for (const Command& c : commands)
+    {
+        switch (c.kind)
+        {
+        case Kind::Move:
+            if (c.ready)
+                Move(c);
+            break;
+        default:
+            break;
+        }
+    }
+
+    while (Next())  // expect-error: contains a switch
+        switch (Kind())
+        {
+        default:
+            break;
+        }
+
+    // A comment on its own line may keep the braces.
+    if (alive)
+    {
+        // explain why
+        Update();
+    }
+
+    if (alive)
+        // explain why
+        Update();
+
+    if (alive)
+    {  // a comment after the brace counts too
+        Update();
+    }
+    else  // expect-error: a trailing comment after code does not keep the braces
+    {
+        Remove();  // trailing
+    }
+
+    // Preprocessor lines need braces.
+    if (debug)
+    {
+#ifndef NDEBUG
+        Check();
+#endif
+    }
+
+    // Preprocessor lines in front of a body are skipped.
+    if (fast)
+        RunFast();
+    else
+#ifndef NDEBUG
+    {
+        Check();
+        RunSlow();
+    }
+#endif
+
+    // Empty bodies keep their braces; do always has braces.
+    while (Spin())
+    {
+    }
+
+    do
+    {
+        Step();
+    } while (More());
+
+    do  // expect-error
+        Step();
+    while (More());
+
+    // if constexpr, init-statements and attributes.
+    if constexpr (sizeof(T) > 4)
+        Wide();
+
+    if (auto it = map.find(key); it != map.end())  // expect-error
+    {
+        Use(it);
+    }
+}
+
+void Lexing()
+{
+    // Braces and keywords inside literals, comments and preprocessor lines do not count: if (x) { y; }
+    const char* text{"if (a) { b; }"};
+    const char* raw{R"glsl(
+        void main() { if (x) { y = 1; } }
+    )glsl"};
+    const char quote{'{'};
+    const std::uint64_t big{1'000'000};
+    /* for (;;) { x; } */
+#define ECS_REPEAT(n) for (int i{}; i < n; ++i) { Do(i); }
+    if (text[0] == '}')
+        Use(raw, quote, big);
+}
