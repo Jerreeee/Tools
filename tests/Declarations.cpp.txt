@@ -170,3 +170,30 @@ auto Trailing() -> std::vector<int>
     std::vector<int> result;  // expect-error: a function with a trailing return type
     return result;
 }
+
+// 2.3: the keyword decides how data members are named.
+class KeywordClass final
+{
+public:
+    int count{};  // expect-error: a class's members are m_PascalCase, public ones too
+    int m_Visible{};
+
+private:
+    int m_lower{};  // expect-error: PascalCase after m_
+    static int s_Shared;  // statics are named by clang-tidy
+    static constexpr int LIMIT{3};
+};
+struct KeywordStruct
+{
+    int m_Count{};  // expect-error: a struct's members have no prefix
+    int Count{};  // expect-error: camelCase
+    int snake_case{};  // expect-error
+    float x{};
+    World& world;
+    static inline int s_Instances{};
+};
+union KeywordUnion
+{
+    int asInt;
+    float AsFloat;
+};

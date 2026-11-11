@@ -345,6 +345,7 @@ struct TypeBody
     std::size_t nameIdx{};  // == open when the type has no name
     std::size_t open{};
     std::size_t close{};
+    std::size_t keywordIdx{};  // class, struct or union (namespaces: unused)
 };
 
 // The class, struct and union definitions of a file (enums have no members to check).
@@ -362,6 +363,7 @@ std::vector<TypeBody> FindTypeBodies(const std::vector<Token>& code)
         if (c.Is(j, "alignas") && c.Is(j + 1, "("))
             j = c.SkipBalanced(j + 1).value_or(code.size());
         TypeBody body{};
+        body.keywordIdx = i;
         if (c.IsName(j))
         {
             body.nameIdx = j;
@@ -569,7 +571,12 @@ public:
                     continue;
                 if (const std::optional<Declaration> decl{
                         ParseDeclaration(m_Code, member.first, member.last, Context::Member)})
+                {
+                    m_InUnion = m_Code[type.keywordIdx].text == "union";
                     Check(*decl, Context::Member);
+                    m_InUnion = false;
+                    CheckMemberNames(*decl, m_Code[type.keywordIdx].text);
+                }
             }
         }
 
@@ -649,6 +656,30 @@ private:
         m_Violations.push_back(std::move(v));
     }
 
+    // 2.3: the keyword decides. A class's data members are m_PascalCase (public ones too), a struct's camelCase
+    // without a prefix. Static members and constants are named by clang-tidy (s_, UPPER_SNAKE_CASE).
+    void CheckMemberNames(const Declaration& decl, std::string_view keyword)
+    {
+        if (decl.isStatic || decl.isConstexpr || keyword == "union")
+            return;
+        const bool isClass{keyword == "class"};
+        for (const Declarator& d : decl.declarators)
+        {
+            const std::string_view name{m_Code[d.nameIdx].text};
+            const bool prefixed{name.size() > 2 && name.starts_with("m_") && name[2] >= 'A' && name[2] <= 'Z'};
+            const bool camel{!name.empty() && name.front() >= 'a' && name.front() <= 'z' &&
+                             name.find('_') == std::string_view::npos};
+            if (isClass && !prefixed)
+                Report(d.nameIdx,
+                       "'" + std::string{name} + "' is a data member of a class: write m_PascalCase (CONVENTIONS 2.3)",
+                       {});
+            else if (!isClass && !camel)
+                Report(d.nameIdx,
+                       "'" + std::string{name} + "' is a data member of a struct: write camelCase (CONVENTIONS 2.3)",
+                       {});
+        }
+    }
+
     void Check(const Declaration& decl, Context context)
     {
         for (const Declarator& d : decl.declarators)
@@ -665,8 +696,9 @@ private:
         {
             case InitKind::None:
             {
+                // A union may initialise one member at most, so its members are left alone.
                 const bool exempt{
-                    d.reference || decl.isExtern ||
+                    m_InUnion || d.reference || decl.isExtern ||
                     (context == Context::Member && decl.isStatic && !decl.isInline && !decl.isConstexpr) ||
                     (!d.pointer && m_Facts.HasNoDefaultConstructor(decl.baseName))};
                 if (!exempt)
@@ -781,6 +813,7 @@ private:
     const std::vector<Token>& m_Code;
     const std::vector<Token>& m_Comments;
     const TypeFacts& m_Facts;
+    bool m_InUnion{};  // while checking the members of a union
     std::vector<Violation> m_Violations{};
 };
 
