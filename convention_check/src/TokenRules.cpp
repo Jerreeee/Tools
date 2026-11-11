@@ -60,11 +60,12 @@ private:
     // The token before `idx`, or a token that matches nothing.
     std::size_t Prev(std::size_t idx) const { return idx == 0 ? m_Code.size() : idx - 1; }
 
-    void Report(int line, const std::string& message)
+    void Report(int line, const std::string& message, std::vector<Edit> edits = {})
     {
         Violation v{};
         v.line = line;
         v.message = message;
+        v.edits = std::move(edits);
         m_Violations.push_back(v);
     }
 
@@ -282,8 +283,37 @@ private:
         const bool afterType{(IsIdent(prev) && !IsSpecifier(m_Code[prev].text)) ||
                              (Is(prev, ">") && !ClosesTemplateHead(prev))};
         const bool beforeDeclarator{Is(i + 1, "&") || Is(i + 1, "*") || IsIdent(i + 1)};
-        if (afterType && beforeDeclarator && !(IsIdent(i + 1) && IsSpecifier(m_Code[i + 1].text)))
-            Report(m_Code[i].line, "east const: write const before the type (const T&) (CONVENTIONS 4.8)");
+        if (!afterType || !beforeDeclarator || (IsIdent(i + 1) && IsSpecifier(m_Code[i + 1].text)))
+            return;
+        // The fix moves the const in front of the type: walk back over names, `::` and template arguments.
+        std::size_t typeStart{prev};
+        while (true)
+        {
+            if (Is(typeStart, ">"))
+            {
+                int depth{};
+                for (; typeStart > 0; --typeStart)
+                {
+                    if (Is(typeStart, ">"))
+                        ++depth;
+                    else if (Is(typeStart, "<") && --depth == 0)
+                        break;
+                }
+                if (typeStart == 0 || !IsIdent(typeStart - 1))
+                    break;
+                --typeStart;
+            }
+            if (typeStart >= 2 && Is(typeStart - 1, "::") && (IsIdent(typeStart - 2) || Is(typeStart - 2, ">")))
+                typeStart -= 2;
+            else
+                break;
+        }
+        const Token& constToken{m_Code[i]};
+        const Token& last{m_Code[prev]};
+        const std::size_t lastEnd{last.offset + last.text.size()};
+        Report(constToken.line, "east const: write const before the type (const T&) (CONVENTIONS 4.8)",
+               {{m_Code[typeStart].offset, 0, "const ", 0},
+                {lastEnd, constToken.offset + constToken.text.size() - lastEnd, "", 0}});
     }
 
     void CheckPunct(std::size_t i)

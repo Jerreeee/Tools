@@ -17,7 +17,7 @@
 // the type facts are collected from the project directories there. --area gives a fixture file the rules of that
 // directory. Exit code: 0 clean, 1 violations found or a test failed, 2 usage or I/O error.
 //
-// --fix rewrites the files in place: braces first, then declarations. It keeps the indentation right for code that
+// --fix rewrites the files in place: braces first, then declarations and east const. It keeps the indentation right for code that
 // clang-format already formatted; run clang-format on the fixed files afterwards, and build: a value that narrows
 // does not compile in braces and needs an explicit conversion (4.4).
 #include "BraceRules.h"
@@ -50,7 +50,7 @@ constexpr std::string_view PROJECT_DIRS[]{"include", "src", "game", "app", "demo
 
 std::optional<std::string> ReadFile(const fs::path& path)
 {
-    std::ifstream in{path, std::ios::binary};
+    const std::ifstream in{path, std::ios::binary};
     if (!in)
         return std::nullopt;
     std::ostringstream text{};
@@ -169,7 +169,7 @@ std::vector<Violation> CheckSource(std::string_view src, Area area, const TypeFa
     return all;
 }
 
-// The braces, then the declarations, each until nothing fixable is left (or a few passes).
+// The braces, then the declarations and token rules, each until nothing fixable is left (or a few passes).
 std::string FixSource(std::string src, const TypeFacts& facts)
 {
     std::vector<Violation> remaining{};
@@ -178,8 +178,10 @@ std::string FixSource(std::string src, const TypeFacts& facts)
     {
         std::vector<Edit> edits{};
         const SplitTokens tokens{Split(Tokenize(src))};
-        for (const Violation& v : CheckDeclarations(src, tokens.code, tokens.comments, facts))
-            edits.insert(edits.end(), v.edits.begin(), v.edits.end());
+        for (const std::vector<Violation>& found : {CheckDeclarations(src, tokens.code, tokens.comments, facts),
+                                                    CheckTokenRules(tokens.code, tokens.comments, Area::Other)})
+            for (const Violation& v : found)
+                edits.insert(edits.end(), v.edits.begin(), v.edits.end());
         if (edits.empty())
             break;
         src = ApplyEdits(src, std::move(edits));
