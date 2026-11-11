@@ -145,11 +145,9 @@ private:
         if ((directive == "define" || directive == "undef") && words.size() > 1)
         {
             const std::string& name{words[1]};
-            if (name == "NDEBUG")
+            if (name == "NDEBUG")  // macro names are checked by clang-tidy (2.8)
                 Report(t.line,
                        "#" + directive + " NDEBUG: the build type sets NDEBUG, never a source file (CONVENTIONS 6)");
-            else if (!tests && directive == "define" && !name.starts_with("ECS_"))
-                Report(t.line, "macro " + name + ": macros are named ECS_UPPER_SNAKE_CASE (CONVENTIONS 2.8)");
         }
         else if (!tests && (directive == "if" || directive == "ifdef" || directive == "ifndef" || directive == "elif" ||
                             directive == "elifdef" || directive == "elifndef"))
@@ -225,8 +223,6 @@ private:
             if (!Is(Prev(i), "=") && !Is(Prev(i), "operator"))
                 Report(t.line, "naked delete: let an owner (a value, std::unique_ptr) free it (CONVENTIONS 4.9)");
         }
-        else if (word == "virtual")
-            CheckVirtual(i);
         else if (word == "throw")
         {
             if (m_Area == Area::Engine && !Is(i + 1, ";"))
@@ -237,27 +233,6 @@ private:
             CheckEastConst(i);
         else if (m_Area != Area::Tests && (IsPlatformMacro(word) || word == "asm" || word == "__asm__"))
             Report(t.line, std::string{word} + ": no compiler- or platform-specific macros or asm (CONVENTIONS 6)");
-    }
-
-    // 4.10: `virtual` is not repeated on a function that has override or final.
-    void CheckVirtual(std::size_t i)
-    {
-        int depth{};
-        for (std::size_t j{i + 1}; j < m_Code.size(); ++j)
-        {
-            if (Is(j, "(") || Is(j, "["))
-                ++depth;
-            else if (Is(j, ")") || Is(j, "]"))
-                --depth;
-            else if (depth == 0 && (Is(j, ";") || Is(j, "{")))
-                return;
-            else if (depth == 0 && (Is(j, "override") || Is(j, "final")))
-            {
-                Report(m_Code[i].line, "virtual together with " + std::string{m_Code[j].text} +
-                                           ": write only override or final (CONVENTIONS 4.10)");
-                return;
-            }
-        }
     }
 
     // Whether the `>` at `idx` closes a `template <...>` parameter list.

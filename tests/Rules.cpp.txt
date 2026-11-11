@@ -8,7 +8,6 @@
 #include <immintrin.h>  // expect-error: intrinsics
 
 #define ECS_LIMIT 4
-#define LIMIT 4  // expect-error: macro without ECS_
 #define NDEBUG  // expect-error
 #undef NDEBUG  // expect-error
 
@@ -109,9 +108,7 @@ Owner(const Owner&) = delete;
 void* operator new(std::size_t);
 void operator delete(void*);
 
-// 4.10 virtual
-virtual void Update() override;  // expect-error
-virtual void Draw() final;  // expect-error
+// 4.10 virtual (virtual next to override / final: clang-tidy)
 virtual void Step();
 void Tick() override;
 virtual ~Base() = default;
