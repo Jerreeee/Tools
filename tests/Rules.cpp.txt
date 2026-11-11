@@ -166,3 +166,10 @@ const char* file{__FILE__};
 // spec 8 says so  // expect-error
 // the IMPROVEMENTS list, a specification, the spec
 // a path like C:\param\x in a normal comment
+// clang-format off: a tool hint (expect-error)
+int Aligned{1};  // NOLINT  // expect-error
+// NOLINTNEXTLINE(misc-const-correctness)  // expect-error
+#include <vector>  // IWYU pragma: keep  // expect-error
+// clang-format on: expect-error
+// a comment about clang-format and clang-tidy in general is fine: run clang-format on them
+// clang-format off: with a reason  // expect-error
