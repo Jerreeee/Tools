@@ -1,0 +1,171 @@
+// Fixture for convention_check --test-expect --area src (not compiled): the token rules, checked as engine code.
+// Every line whose comment carries the expect marker must be reported, and no other line.
+#pragma once
+#pragma warning(disable : 4100)  // expect-error: compiler-specific
+#include <cstdint>
+#include <unistd.h>  // expect-error: OS header
+#include <sys/mman.h>  // expect-error
+#include <immintrin.h>  // expect-error: intrinsics
+
+#define ECS_LIMIT 4
+#define LIMIT 4  // expect-error: macro without ECS_
+#define NDEBUG  // expect-error
+#undef NDEBUG  // expect-error
+
+#ifndef NDEBUG
+#endif
+#if ECS_VALIDATE_ACCESS && defined(ECS_LIMIT)
+#endif
+#ifdef _MSC_VER  // expect-error: platform switch
+#endif
+#if defined(__linux__) || ECS_LIMIT  // expect-error
+#endif
+#if GAME_FAST  // expect-error: not an ECS_ switch
+#endif
+
+// 4.5 attributes
+[[noreturn]] void Fatal();
+[[nodiscard]] int Count();  // expect-error
+void Loop(int x)
+{
+    switch (x)
+    {
+        case 1:
+            [[fallthrough]];  // expect-error
+        default:
+            break;
+    }
+}
+
+// 2.6 enums, 3.4 types on one line, 2.3.1 structs with private members
+enum class Phase : std::uint8_t
+{
+    Input,
+};
+enum Kind  // expect-error
+{
+    A,
+};
+enum class Small { One, Two };  // expect-error: on one line
+struct Tag {};  // expect-error: on one line
+struct Point
+{
+    float x{};
+    float y{};
+
+private:  // expect-error
+    int hidden{};
+};
+class Owner final
+{
+public:
+    int Get() const { return m_Value; }
+
+private:
+    int m_Value{};
+};
+struct Outer
+{
+    class Inner
+    {
+    private:
+        int m_X{};
+    };
+};
+template <class T, class... Ts>
+void Forward(Ts... ts) { Use(ts...); }
+using enum Phase;
+struct Opaque;
+friend class Owner;
+
+// 4.4 literals and casts
+float a{1.0f};
+float b{1.f};  // expect-error
+float c{.5f};  // expect-error
+double d{2.};  // expect-error
+double e{1.5e-3};
+float f{0x1.8p3f};
+std::uint64_t g{1'000'000};
+const char* fmt{"%.0f and 1.f in a string"};
+int h{(int)c};  // expect-error
+auto i = (std::uint32_t)c;  // expect-error
+auto j = float(c) + static_cast<float>(c);
+int k{sizeof(int) * 2};
+void Takes(int) const;
+auto l = [](int) mutable { return 1; };
+std::function<void(int)> m{};
+int n{(int)-1};
+
+// 4.9 ownership
+Foo* p{new Foo{}};  // expect-error
+void Free(Foo* q)
+{
+    delete q;  // expect-error
+    delete[] q;  // expect-error
+    new (q) Foo{};  // placement new is the engine's own storage
+    q->~Foo();
+}
+Owner(const Owner&) = delete;
+void* operator new(std::size_t);
+void operator delete(void*);
+
+// 4.10 virtual
+virtual void Update() override;  // expect-error
+virtual void Draw() final;  // expect-error
+virtual void Step();
+void Tick() override;
+virtual ~Base() = default;
+
+// 4.7 the engine does not throw
+void Fail()
+{
+    throw std::runtime_error{"no"};  // expect-error
+}
+void Rethrow()
+{
+    try
+    {
+        Run();
+    }
+    catch (...)
+    {
+        throw;
+    }
+}
+
+// 4.8 west const, no top-level const pointer
+void West(const Item& item, const Item* p, std::span<const int> s, void* const* values);
+void East(Item const& item);  // expect-error
+void EastPtr(Item const* p);  // expect-error
+void EastTemplate(std::vector<int> const& v);  // expect-error
+void EastAuto() { auto const& r = Get(); }  // expect-error
+void TopLevel(Item* const p);  // expect-error
+static constexpr const char* NAME{"x"};
+int Value() const& { return 1; }
+operator const char*() const;
+template <class T>
+const T* TryGet(Entity e) const;
+template <class T> const T& Get();
+template <class T> T const& Bad();  // expect-error
+
+// 4.11 captures
+auto all = [=] { return 1; };  // expect-error
+auto mixed = [=, &x] { return x; };  // expect-error
+auto ref = [&] { return 1; };
+auto list = [x, &y] { return x + y; };
+int arr[2]{};
+int at{arr[x == 1]};
+
+// 6 platform names in code
+const char* fn{__PRETTY_FUNCTION__};  // expect-error
+const char* file{__FILE__};
+
+// 3.7 comments
+/// Moves things. @brief not needed  // expect-error
+/// \param n the count  // expect-error
+/// @param n the count
+// see docs/CONVENTIONS.md  // expect-error
+// as in IMPROVEMENTS 35  // expect-error
+// spec 8 says so  // expect-error
+// the IMPROVEMENTS list, a specification, the spec
+// a path like C:\param\x in a normal comment
