@@ -27,3 +27,13 @@ void Locals(const Item& from)
             Use(i);
         }
 }
+
+void EastConst(const std::vector<int>& a, Record* records, std::uint64_t* w)
+{
+    for (int const v : a)
+        Use(v);
+    Record const& r{records[0]};
+    std::atomic_ref<std::uint64_t> const word{w[0]};
+    ns::Map<int, ns::Item>::Entry const* entry{Find(r)};
+    Use(r, word, entry);
+}
