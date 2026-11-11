@@ -1,0 +1,29 @@
+// Fixture for convention_check --test-fix (not compiled): --fix on this file must give DeclFixExpected.cpp.txt.
+class Members final
+{
+    int m_Missing;
+    int m_Raw[4];
+    int m_Equals = 5;
+    float m_X{}, m_Y{};  // a position
+    std::uint64_t m_Seen, m_Handled{};
+    Entity* m_Target{nullptr};
+};
+
+void Locals(const Item& from)
+{
+    int a;
+    int c = 5;
+    int d(7);
+    float e{0.0f};
+    std::size_t z = 0;
+    std::vector<int> list = {1, 2};
+    Config config = {.seed = 9};
+    auto copy{from};
+    const Vec2 p = from.at +
+                   Offset(from);
+    for (int i = 0; i < 3; ++i)
+        if (i == 1)
+        {
+            Use(i);
+        }
+}
