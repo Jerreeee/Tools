@@ -1,9 +1,16 @@
 #include "TokenRules.h"
 
+#include "Edits.h"
+#include "Tokens.h"
+#include "Violation.h"
+
 #include <algorithm>
+#include <cstddef>
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace convention_check
 {
@@ -136,6 +143,9 @@ private:
     // 6 and 2.8: macros, conditional compilation, OS headers and pragmas.
     void CheckPreprocessor(const Token& t)
     {
+        const std::size_t comment{t.text.find("//")};
+        if (comment != std::string_view::npos)
+            CheckToolHint(t.text.substr(comment), t.line);
         const std::string line{StripComments(t.text)};
         const std::vector<std::string> words{Identifiers(line)};
         if (words.empty())
@@ -391,9 +401,33 @@ private:
     }
 
     // 3.7: no brief tag (the first sentence is the brief), Doxygen commands with @, no references to documents.
+    // 3.7: no comments that steer a tool; the tools are configured in their own files. clang-format obeys only a
+    // comment that is exactly "clang-format off" / "on" (or followed by ':'), so prose about it is fine.
+    void CheckToolHint(std::string_view comment, int line)
+    {
+        std::string_view body{comment};
+        while (!body.empty() && (body.front() == '/' || body.front() == '*' || IsSpace(body.front())))
+            body.remove_prefix(1);
+        while (!body.empty() && (body.back() == '/' || body.back() == '*' || IsSpace(body.back())))
+            body.remove_suffix(1);
+        std::string_view hint{};
+        for (const std::string_view directive :
+             {std::string_view{"clang-format off"}, std::string_view{"clang-format on"}})
+            if (body == directive || (body.starts_with(directive) && body.substr(directive.size()).starts_with(":")))
+                hint = directive;
+        if (hint.empty() && comment.find("NOLINT") != std::string_view::npos)
+            hint = "NOLINT";
+        if (hint.empty() && comment.find("IWYU pragma") != std::string_view::npos)
+            hint = "IWYU pragma";
+        if (!hint.empty())
+            Report(line, std::string{hint} +
+                             ": no comments that steer a tool; configure the tool in its own file (CONVENTIONS 3.7)");
+    }
+
     void CheckComment(const Token& c)
     {
         const std::string_view text{c.text};
+        CheckToolHint(text, c.line);
         if (text.find("@brief") != std::string_view::npos)
             Report(c.line, "@brief: the first sentence is the brief (CONVENTIONS 3.7)");
         if (text.starts_with("///") || text.starts_with("/**"))
