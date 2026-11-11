@@ -1,21 +1,24 @@
 // convention_check: checks the coding conventions that clang-format cannot, and fixes what can be fixed safely.
 //
 //   convention_check [--fix] [--exclude PATH]... PATH...
-//   convention_check --test-expect [--area DIR] FILE...   lines marked expect-error must be exactly the reported ones
+//   convention_check --test-expect [--area DIR | --path PATH] FILE...
+//                                       lines marked expect-error must be exactly the reported ones
 //   convention_check --test-fix INPUT EXPECTED            --fix on INPUT must give EXPECTED
 //
 // The rules:
 // * BraceRules: which control-flow bodies have braces (CONVENTIONS 3.1, 3.1.1, 3.1.2). Fixable.
 // * TokenRules: rules decided by token patterns (attributes, enum class, literals, casts, preprocessor use,
 //   comments, ownership, ...; the list is in CONVENTIONS 3.8).
-// * DeclarationRules: brace initialisation of members and locals (4.1), one member per declaration (3.4). Fixable.
+// * DeclarationRules: brace initialisation of members and locals (4.1), one member per declaration (3.4), member
+//   names by keyword (2.3). Fixable.
+// * FileRules: file names, #pragma once, the order and spelling of includes (2.10, 3.6), namespaces (2.7).
 //   Whether a type has a default constructor comes from TypeFacts, collected from the whole project first.
 //
 // A PATH is a file or a directory, searched recursively for .h / .cpp files (third_party, build* and dot
 // directories are skipped). Run it from the repository root: the first directory of a path decides which rules
 // apply (include/ and src/ are the engine; tests/ may use platform code and its own macros, CONVENTIONS 6, 2.8), and
-// the type facts are collected from the project directories there. --area gives a fixture file the rules of that
-// directory. Exit code: 0 clean, 1 violations found or a test failed, 2 usage or I/O error.
+// the type facts and the list of project files are collected from the project directories there. --area gives a
+// fixture file the rules of that directory; --path makes it the file at that path (file rules included). Exit code: 0 clean, 1 violations found or a test failed, 2 usage or I/O error.
 //
 // --fix rewrites the files in place: braces first, then declarations and east const. It keeps the indentation right for code that
 // clang-format already formatted; run clang-format on the fixed files afterwards, and build: a value that narrows
@@ -23,6 +26,7 @@
 #include "BraceRules.h"
 #include "DeclarationRules.h"
 #include "Edits.h"
+#include "FileRules.h"
 #include "TokenRules.h"
 #include "Tokens.h"
 #include "Violation.h"
@@ -32,12 +36,14 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <ios>
 #include <optional>
 #include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace
@@ -112,8 +118,23 @@ bool CollectFiles(const std::vector<fs::path>& paths, const std::vector<fs::path
     return true;
 }
 
-// The type facts of the project directories under the current directory, and of `extra` files.
-TypeFacts CollectTypeFacts(const std::vector<fs::path>& extra)
+// What the rules know about the whole project.
+struct Project
+{
+    TypeFacts facts{};
+    ProjectFiles files{};
+};
+
+// A path relative to the current directory with '/', or nothing for a file outside it.
+std::string RelativePath(const fs::path& path)
+{
+    std::error_code ec{};
+    const std::string relative{fs::proximate(path, ec).generic_string()};
+    return ec || relative.starts_with("..") ? std::string{} : relative;
+}
+
+// The project directories under the current directory, and the `extra` files.
+Project CollectProject(const std::vector<fs::path>& extra)
 {
     std::vector<fs::path> roots{};
     for (const std::string_view dir : PROJECT_DIRS)
@@ -124,21 +145,25 @@ TypeFacts CollectTypeFacts(const std::vector<fs::path>& extra)
     }
     std::vector<fs::path> files{};
     CollectFiles(roots, {}, files);
+    Project project{};
+    for (const fs::path& path : files)
+    {
+        const std::string relative{RelativePath(path)};
+        project.files.paths.insert(relative);
+        if (path.extension() == ".h" && !relative.starts_with("include/"))
+            project.files.headerNames.insert(path.filename().string());
+    }
     files.insert(files.end(), extra.begin(), extra.end());
-    TypeFacts facts{};
     for (const fs::path& path : files)
         if (const std::optional<std::string> src{ReadFile(path)})
-            facts.Collect(Split(Tokenize(*src)).code);
-    return facts;
+            project.facts.Collect(Split(Tokenize(*src)).code);
+    return project;
 }
 
-Area AreaOf(const fs::path& path)
+// The rules a file gets from its first directory.
+Area AreaOf(std::string_view relative)
 {
-    std::error_code ec{};
-    const fs::path relative{fs::proximate(path, ec)};
-    if (ec || relative.empty())
-        return Area::Other;
-    const std::string first{relative.begin()->string()};
+    const std::string_view first{relative.substr(0, relative.find('/'))};
     if (first == "include" || first == "src")
         return Area::Engine;
     if (first == "tests")
@@ -157,14 +182,19 @@ std::optional<Area> AreaNamed(std::string_view dir)
     return std::nullopt;
 }
 
-// Every violation of one source text, in line order.
-std::vector<Violation> CheckSource(std::string_view src, Area area, const TypeFacts& facts)
+// Every violation of one source text, in line order. `path` is relative to the root; empty: no file rules.
+std::vector<Violation> CheckSource(std::string_view src, std::string_view path, Area area, const Project& project)
 {
     const SplitTokens tokens{Split(Tokenize(src))};
     std::vector<Violation> all{CheckBraces(tokens.code, tokens.comments)};
     for (const std::vector<Violation>& more : {CheckTokenRules(tokens.code, tokens.comments, area),
-                                               CheckDeclarations(src, tokens.code, tokens.comments, facts)})
+                                               CheckDeclarations(src, tokens.code, tokens.comments, project.facts)})
         all.insert(all.end(), more.begin(), more.end());
+    if (!path.empty())
+    {
+        const std::vector<Violation> fileRules{CheckFileRules(path, tokens.code, project.files)};
+        all.insert(all.end(), fileRules.begin(), fileRules.end());
+    }
     std::stable_sort(all.begin(), all.end(), [](const Violation& a, const Violation& b) { return a.line < b.line; });
     return all;
 }
@@ -200,7 +230,7 @@ int RunCheck(const std::vector<fs::path>& paths, const std::vector<fs::path>& ex
     std::vector<fs::path> files{};
     if (!CollectFiles(paths, excludes, files))
         return 2;
-    const TypeFacts facts{CollectTypeFacts(files)};
+    const Project project{CollectProject(files)};
     std::size_t total{};
     std::size_t fixedFiles{};
     for (const fs::path& path : files)
@@ -211,11 +241,12 @@ int RunCheck(const std::vector<fs::path>& paths, const std::vector<fs::path>& ex
             std::fprintf(stderr, "convention_check: cannot read %s\n", path.string().c_str());
             return 2;
         }
-        const Area area{AreaOf(path)};
-        std::vector<Violation> violations{CheckSource(*src, area, facts)};
+        const std::string relative{RelativePath(path)};
+        const Area area{AreaOf(relative)};
+        std::vector<Violation> violations{CheckSource(*src, relative, area, project)};
         if (fix && !violations.empty())
         {
-            const std::string fixed{FixSource(*src, facts)};
+            const std::string fixed{FixSource(*src, project.facts)};
             if (fixed != *src)
             {
                 if (!WriteFile(path, fixed))
@@ -225,7 +256,7 @@ int RunCheck(const std::vector<fs::path>& paths, const std::vector<fs::path>& ex
                 }
                 std::printf("fixed %s\n", path.string().c_str());
                 ++fixedFiles;
-                violations = CheckSource(fixed, area, facts);
+                violations = CheckSource(fixed, relative, area, project);
             }
         }
         Print(path, violations);
@@ -238,10 +269,13 @@ int RunCheck(const std::vector<fs::path>& paths, const std::vector<fs::path>& ex
     return total > 0 ? 1 : 0;
 }
 
-// Every line containing "expect-error" must be reported, and nothing else. The type facts come from the fixtures.
-int RunTestExpect(const std::vector<fs::path>& files, Area area)
+// Every line containing "expect-error" must be reported, and nothing else. The type facts come from the fixtures,
+// the project files from the project directories under the current directory. `playedPath`: the file each
+// fixture plays (empty: none, no file rules).
+int RunTestExpect(const std::vector<fs::path>& files, Area area, std::string_view playedPath)
 {
-    TypeFacts facts{};
+    Project project{CollectProject({})};
+    project.facts = TypeFacts{};
     std::vector<std::string> sources{};
     for (const fs::path& path : files)
     {
@@ -251,25 +285,26 @@ int RunTestExpect(const std::vector<fs::path>& files, Area area)
             std::fprintf(stderr, "convention_check: cannot read %s\n", path.string().c_str());
             return 2;
         }
-        facts.Collect(Split(Tokenize(*src)).code);
+        project.facts.Collect(Split(Tokenize(*src)).code);
         sources.push_back(*src);
     }
     int failures{};
     for (std::size_t i{}; i < files.size(); ++i)
     {
-        const std::string path{files[i].string()};
+        const std::string fixture{files[i].string()};
         std::set<int> expected{};
         for (const Token& t : Tokenize(sources[i]))
             if ((t.kind == TokenKind::Comment || t.kind == TokenKind::Preprocessor) &&
                 t.text.find("expect-error") != std::string_view::npos)
                 expected.insert(t.line);
         std::set<int> reported{};
-        for (const Violation& v : CheckSource(sources[i], area, facts))
+        for (const Violation& v :
+             CheckSource(sources[i], playedPath, playedPath.empty() ? area : AreaOf(playedPath), project))
         {
             reported.insert(v.line);
             if (!expected.contains(v.line))
             {
-                std::printf("%s:%d: unexpected: %s\n", path.c_str(), v.line, v.message.c_str());
+                std::printf("%s:%d: unexpected: %s\n", fixture.c_str(), v.line, v.message.c_str());
                 ++failures;
             }
         }
@@ -277,7 +312,7 @@ int RunTestExpect(const std::vector<fs::path>& files, Area area)
         {
             if (!reported.contains(line))
             {
-                std::printf("%s:%d: expected an error, none reported\n", path.c_str(), line);
+                std::printf("%s:%d: expected an error, none reported\n", fixture.c_str(), line);
                 ++failures;
             }
         }
@@ -295,10 +330,10 @@ int RunTestFix(const fs::path& inputPath, const fs::path& expectedPath)
         std::fprintf(stderr, "convention_check: cannot read the --test-fix files\n");
         return 2;
     }
-    TypeFacts facts{};
-    facts.Collect(Split(Tokenize(*input)).code);
-    const std::string fixed{FixSource(*input, facts)};
-    const std::vector<Violation> remaining{CheckSource(fixed, Area::Other, facts)};
+    Project project{};
+    project.facts.Collect(Split(Tokenize(*input)).code);
+    const std::string fixed{FixSource(*input, project.facts)};
+    const std::vector<Violation> remaining{CheckSource(fixed, {}, Area::Other, project)};
     Print(inputPath, remaining);
     if (fixed == *expected && remaining.empty())
     {
@@ -329,7 +364,7 @@ int RunTestFix(const fs::path& inputPath, const fs::path& expectedPath)
 int Usage()
 {
     std::fprintf(stderr, "usage: convention_check [--fix] [--exclude PATH]... PATH...\n"
-                         "       convention_check --test-expect [--area DIR] FILE...\n"
+                         "       convention_check --test-expect [--area DIR | --path PATH] FILE...\n"
                          "       convention_check --test-fix INPUT EXPECTED\n");
     return 2;
 }
@@ -343,6 +378,7 @@ int main(int argc, char** argv)
     {
         std::size_t first{1};
         Area area{Area::Other};
+        std::string_view path{};
         if (args.size() > 2 && args[1] == "--area")
         {
             const std::optional<Area> named{AreaNamed(args[2])};
@@ -351,7 +387,13 @@ int main(int argc, char** argv)
             area = *named;
             first = 3;
         }
-        return args.size() <= first ? Usage() : RunTestExpect({args.begin() + std::ptrdiff_t(first), args.end()}, area);
+        else if (args.size() > 2 && args[1] == "--path")
+        {
+            path = args[2];
+            first = 3;
+        }
+        return args.size() <= first ? Usage()
+                                    : RunTestExpect({args.begin() + std::ptrdiff_t(first), args.end()}, area, path);
     }
     if (!args.empty() && args.front() == "--test-fix")
         return args.size() != 3 ? Usage() : RunTestFix(args[1], args[2]);

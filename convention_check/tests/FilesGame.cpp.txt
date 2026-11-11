@@ -1,0 +1,26 @@
+#include <ecs/World.h>  // expect-error: plays game/Units.cpp, whose own header Units.h must come first
+#include "Units.h"
+#include "ecs/Entity.h"  // expect-error: an engine header is <ecs/...>
+#include <Game.h>  // expect-error: a project header is "..."
+#include <EcsConfig.h>  // the config is included like a header from outside the project
+#include <imgui.h>
+#include <vector>
+
+namespace game
+{
+}  // namespace game
+namespace game::fleet
+{
+}  // namespace game::fleet
+namespace app  // expect-error: game/ is namespace game
+{
+}  // namespace app
+namespace std
+{
+}  // namespace std
+namespace
+{
+}  // namespace
+namespace fs = std::filesystem;
+using namespace std::literals;
+using namespace std;  // a .cpp may

@@ -1,9 +1,18 @@
 #include "DeclarationRules.h"
 
+#include "Edits.h"
 #include "Statements.h"
+#include "Tokens.h"
+#include "Violation.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <initializer_list>
 #include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 namespace convention_check
 {

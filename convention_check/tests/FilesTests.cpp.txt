@@ -1,0 +1,12 @@
+// Plays tests/LinkTests.cpp, which has no header of its own.
+#include "TestSupport.h"
+
+namespace link_types
+{
+}  // namespace link_types
+namespace
+{
+}  // namespace
+namespace helpers  // expect-error: tests use anonymous namespaces and <topic>_types
+{
+}  // namespace helpers
