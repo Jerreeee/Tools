@@ -61,10 +61,9 @@ private:
     {
         const Token& open{m_Code[block.firstIdx]};
         const std::size_t end{m_Code[block.lastIdx].offset};
-        return std::any_of(m_Comments.begin(), m_Comments.end(),
-                           [&](const Token& c) {
-                               return c.offset > open.offset && c.offset < end && (c.startsLine || c.line == open.line);
-                           });
+        return std::any_of(
+            m_Comments.begin(), m_Comments.end(), [&](const Token& c)
+            { return c.offset > open.offset && c.offset < end && (c.startsLine || c.line == open.line); });
     }
 
     static bool IsPlain(const Node* content)
