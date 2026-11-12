@@ -56,8 +56,8 @@ namespace
 namespace fs = std::filesystem;
 using namespace convention_check;
 
-constexpr std::string_view PROJECT_DIRS[]{"include", "src",  "game",  "app",    "ui",
-                                          "ecsui",   "demo", "tools", "config", "tests"};
+constexpr std::string_view PROJECT_DIRS[]{"include", "src",  "game",  "app",    "ui",   "ecsui",
+                                          "lab",     "demo", "tools", "config", "tests"};
 
 std::optional<std::string> ReadFile(const fs::path& path)
 {
