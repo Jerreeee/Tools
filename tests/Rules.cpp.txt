@@ -65,7 +65,7 @@ private:
 };
 struct Outer
 {
-    class Inner
+    class Inner final
     {
     private:
         int m_X{};

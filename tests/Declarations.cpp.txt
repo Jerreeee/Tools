@@ -22,6 +22,25 @@ public:
     void Set(int count);
 
 private:
+    using Map = std::map<int, int>;
+    struct Nested
+    {
+        int value;  // expect-error: members of nested types are checked too
+    };
+    enum class Kind
+    {
+        A,
+    };
+    friend class World;
+    static constexpr int MAX{4};
+    static constexpr int ZERO{0};  // a named constant states its value
+    Members() = default;
+    Members& operator=(const Members&) = delete;
+    bool operator==(const Members&) const = default;
+    virtual void Run() = 0;
+    auto Get() -> int { return m_Count; }
+    template <class T>
+    T As() const;
     int m_Count{};
     int m_Missing;  // expect-error: no initialiser
     std::vector<int> m_Values;  // expect-error
@@ -33,7 +52,6 @@ private:
     World& m_World;  // a reference
     const Settings& m_Settings;
     static int s_Instances;  // declared here, defined in the .cpp
-    static constexpr int MAX{4};
     static inline int s_Count{};
     int m_Bits : 3;  // a bit-field
     int m_Equals = 5;  // expect-error: = in a member
@@ -42,27 +60,9 @@ private:
     Entity* m_Target{nullptr};  // expect-error
     ColumnIdx m_Column{0};  // a value passed to a constructor, not the zero
     std::vector<int> m_One{0};  // one element
-    static constexpr int ZERO{0};  // a named constant states its value
     std::uint32_t m_Version{1};
     std::array<int, 3> m_Array;  // expect-error
     int m_Raw[4];  // expect-error
-    Members() = default;
-    Members& operator=(const Members&) = delete;
-    bool operator==(const Members&) const = default;
-    virtual void Run() = 0;
-    auto Get() -> int { return m_Count; }
-    template <class T>
-    T As() const;
-    using Map = std::map<int, int>;
-    friend class World;
-    struct Nested
-    {
-        int value;  // expect-error: members of nested types are checked too
-    };
-    enum class Kind
-    {
-        A,
-    };
     int m_After;  // expect-error: found after the nested types and the constructor's initialiser list
 };
 
@@ -179,9 +179,9 @@ public:
     int m_Visible{};
 
 private:
+    static constexpr int LIMIT{3};
     int m_lower{};  // expect-error: PascalCase after m_
     static int s_Shared;  // statics are named by clang-tidy
-    static constexpr int LIMIT{3};
 };
 struct KeywordStruct
 {
