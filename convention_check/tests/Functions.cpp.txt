@@ -1,0 +1,75 @@
+// Fixture for convention_check --test-expect (not compiled): Try / Get names (CONVENTIONS 2.2), noexcept (4.5),
+// (void)name (4.6) and final (4.10). Every line whose comment carries the expect marker must be reported, and no
+// other line.
+struct Stats
+{
+    int count{};
+};
+
+class Lookups final
+{
+public:
+    Lookups(const Lookups&) = default;
+    Lookups(Lookups&& other) noexcept;
+    Lookups& operator=(Lookups&& other) noexcept;
+    friend void swap(Lookups& a, Lookups& b) noexcept;
+    ~Lookups() noexcept;  // expect-error: a destructor is noexcept already
+    int Count() const noexcept;  // expect-error: an ordinary function
+    Item* TryFind(int key) const;
+    const Item* TryFindConst(int key) const;
+    std::optional<Item> TryCopy(int key) const;
+    OptionalColumnIdx TryColumn(int key) const;
+    std::unique_ptr<Item> TryTake(int key);
+    auto TryLater(int key) -> Item*;
+    bool TryRunOne();  // expect-error: an action that can fail keeps its verb
+    int TryCount() const;  // expect-error
+    Stats GetStats() const;  // the name equals a type
+    int GetCount() const;  // expect-error: Count is no type
+};
+
+bool Lookups::TryRunOne()  // expect-error: the definition too
+{
+    return false;
+}
+
+void Calls(Lookups& l, int x)
+{
+    const Item* item{l.TryFind(1)};
+    if (x > 0 && ns::TryMindOf(x)->ready)
+        Use(item);
+    const int n{GetCount() + Get(x)};
+    return TryAgain(x);
+    static_assert(noexcept(l.Count()));
+    auto f = [](int v) noexcept { return v; };  // expect-error: a lambda
+    (void)x;  // expect-error: a name used only to silence a warning
+    static_cast<void>(item);  // expect-error
+    (void)l.TryFind(2);  // a discarded call is not a silenced name
+    (void)GetComponentId<int>();
+}
+
+namespace std
+{
+template <>
+struct hash<Key>
+{
+    std::size_t operator()(const Key& k) const noexcept;
+};
+}  // namespace std
+
+class NotDerived  // expect-error: nothing derives from it
+{
+};
+class Base  // something derives from it
+{
+};
+class Derived final : public Base
+{
+};
+class Interface  // virtual functions: designed as a base
+{
+public:
+    virtual ~Interface() = default;
+};
+struct PlainData  // structs are not marked
+{
+};
