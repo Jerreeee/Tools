@@ -1,0 +1,79 @@
+// Fixture for convention_check --test-expect (not compiled): the order inside classes and structs (CONVENTIONS 3.2).
+// Every line whose comment carries the expect marker must be reported, and no other line.
+class Ordered final
+{
+public:
+    using Id = std::uint32_t;
+    static constexpr int LIMIT{4};
+    using Limited = std::array<int, LIMIT>;  // a type that uses a constant of the class may follow it
+    explicit Ordered(int n);
+    Ordered(const Ordered&) = delete;
+    Ordered& operator=(const Ordered&) = delete;
+    ~Ordered();
+    int Count() const;
+    bool operator==(const Ordered&) const = default;
+    friend void Swap(Ordered& a, Ordered& b);
+
+private:
+    class Inner final
+    {
+    public:
+        int X() const;
+
+    private:  // a label inside a nested type is that type's
+        int m_X{};
+    };
+    void Helper();
+    int m_Count{};
+    void (*m_Callback)(int){};  // a pointer to a function is a data member
+};
+
+class Disordered final
+{
+public:
+    int Count() const;
+    Disordered();  // expect-error: constructors come before methods
+    static constexpr int LIMIT{4};  // expect-error: constants before methods
+    using Id = int;  // expect-error: types first
+
+private:
+    void Helper();
+    struct Late  // expect-error: types first in this section too
+    {
+    };
+    int m_Count{};
+    void Late2();  // expect-error: methods before data members
+};
+
+class PrivateFirst final
+{
+    int m_Hidden{};
+
+public:  // expect-error: public comes first
+    int Visible() const;
+};
+
+struct Component
+{
+    static constexpr std::string_view ECS_NAME{"Component"};
+    enum class Kind
+    {
+        A,
+    };
+    float x{};
+    Kind kind{Kind::A};
+    Component() = default;
+    bool IsA() const { return kind == Kind::A; }
+};
+
+struct LateMetadata
+{
+    float x{};
+    static constexpr std::string_view ECS_NAME{"LateMetadata"};  // expect-error: metadata comes first
+};
+
+struct HelperFirst
+{
+    bool IsZero() const { return x == 0; }
+    float x{};  // expect-error: a struct has its data before its functions
+};

@@ -50,7 +50,7 @@ bool IsPascalCase(std::string_view name)
            std::all_of(name.begin(), name.end(), [](char c) { return IsIdentChar(c) && c != '_'; });
 }
 
-class FileChecker
+class FileChecker final
 {
 public:
     FileChecker(std::string_view path, const std::vector<Token>& code, const ProjectFiles& files)

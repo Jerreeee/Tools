@@ -38,7 +38,7 @@ struct Node
 };
 
 // Parses the control statements of one file. `code` holds the tokens without comments.
-class Parser
+class Parser final
 {
 public:
     explicit Parser(const std::vector<Token>& code) : m_Code{code}, m_Visited(code.size(), false) {}

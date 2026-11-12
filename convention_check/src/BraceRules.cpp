@@ -18,7 +18,7 @@ namespace convention_check
 namespace
 {
 
-class BraceChecker
+class BraceChecker final
 {
 public:
     BraceChecker(const std::vector<Token>& code, const std::vector<Token>& comments)

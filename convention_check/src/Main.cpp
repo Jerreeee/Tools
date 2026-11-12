@@ -11,6 +11,7 @@
 //   comments, ownership, ...; the list is in CONVENTIONS 3.8).
 // * DeclarationRules: brace initialisation of members and locals (4.1), one member per declaration (3.4), member
 //   names by keyword (2.3). Fixable.
+// * FunctionRules: Try and Get names (2.2), noexcept (4.5). ClassRules: final (4.10), the order in a class (3.2).
 // * FileRules: file names, #pragma once, the order and spelling of includes (2.10, 3.6), namespaces (2.7).
 //   Whether a type has a default constructor comes from TypeFacts, collected from the whole project first.
 //
@@ -24,11 +25,14 @@
 // clang-format already formatted; run clang-format on the fixed files afterwards, and build: a value that narrows
 // does not compile in braces and needs an explicit conversion (4.4).
 #include "BraceRules.h"
+#include "ClassRules.h"
 #include "DeclarationRules.h"
 #include "Edits.h"
 #include "FileRules.h"
+#include "FunctionRules.h"
 #include "TokenRules.h"
 #include "Tokens.h"
+#include "TypeFacts.h"
 #include "Violation.h"
 
 #include <algorithm>
@@ -187,8 +191,10 @@ std::vector<Violation> CheckSource(std::string_view src, std::string_view path, 
 {
     const SplitTokens tokens{Split(Tokenize(src))};
     std::vector<Violation> all{CheckBraces(tokens.code, tokens.comments)};
-    for (const std::vector<Violation>& more : {CheckTokenRules(tokens.code, tokens.comments, area),
-                                               CheckDeclarations(src, tokens.code, tokens.comments, project.facts)})
+    for (const std::vector<Violation>& more :
+         {CheckTokenRules(tokens.code, tokens.comments, area),
+          CheckDeclarations(src, tokens.code, tokens.comments, project.facts),
+          CheckFunctions(tokens.code, project.facts), CheckClasses(tokens.code, project.facts)})
         all.insert(all.end(), more.begin(), more.end());
     if (!path.empty())
     {

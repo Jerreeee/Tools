@@ -21,7 +21,7 @@ bool IsDigitText(std::string_view text) { return !text.empty() && IsDigit(text.f
 
 // The rules that are decided by token patterns. Each one is exact on the project's code: a rule that needs
 // judgement or type information is left to review.
-class TokenRuleChecker
+class TokenRuleChecker final
 {
 public:
     TokenRuleChecker(const std::vector<Token>& code, const std::vector<Token>& comments, Area area)
@@ -315,9 +315,43 @@ private:
                 Report(t.line, "[=] capture: capture with [&] or list the captures (CONVENTIONS 4.11)");
         }
         else if (t.text == "(")
+        {
             CheckCStyleCast(i);
+            CheckVoidName(i);
+        }
         else if (t.text == "*" && Is(i + 1, "const") && IsIdent(i + 2) && !IsSpecifier(m_Code[i + 2].text))
             Report(t.line, "T* const: a top-level const pointer is not used (CONVENTIONS 4.8)");
+    }
+
+    // 4.6: `(void)name;` or `static_cast<void>(name);` as a statement only "uses" a name to silence a warning.
+    // A discarded call, `(void)Register();`, is not this.
+    void CheckVoidName(std::size_t i)
+    {
+        std::size_t j{};
+        std::size_t start{i};
+        if (Is(i + 1, "void") && Is(i + 2, ")"))
+            j = i + 3;  // (void)name
+        else if (i >= 4 && Is(i - 1, ">") && Is(i - 2, "void") && Is(i - 3, "<") && Is(i - 4, "static_cast"))
+        {
+            j = i + 1;  // static_cast<void>(name)
+            start = i - 4;
+        }
+        else
+            return;
+        const std::size_t before{Prev(start)};
+        const bool statement{before == m_Code.size() || Is(before, ";") || Is(before, "{") || Is(before, "}") ||
+                             Is(before, ")") || Is(before, "else")};
+        if (!statement || !IsIdent(j))
+            return;
+        // the name, with members: x, x.y, p->y
+        for (++j; (Is(j, ".") || Is(j, "->")) && IsIdent(j + 1); j += 2)
+        {
+        }
+        if (start != i && Is(j, ")"))
+            ++j;
+        if (Is(j, ";"))
+            Report(m_Code[i].line, "a name used only to silence a warning: leave the parameter unnamed or drop the "
+                                   "variable (CONVENTIONS 4.6)");
     }
 
     // 4.4: `(float)x` and friends. Only arithmetic types are recognised, so every hit is a cast.
