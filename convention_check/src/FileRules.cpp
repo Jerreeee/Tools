@@ -193,6 +193,12 @@ private:
             expected = "game";
         else if (m_TopDir == "app")
             expected = "app";
+        else if (m_TopDir == "ui")
+            expected = "ui";
+        else if (m_TopDir == "ecsui")
+            expected = "ecsui";
+        else if (m_TopDir == "lab")
+            expected = "lab";
         else if (m_TopDir != "tests")
             return;  // tools: a namespace per topic
         int depth{};
