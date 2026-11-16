@@ -17,7 +17,7 @@
 //
 // A PATH is a file or a directory, searched recursively for .h / .cpp files (third_party, build* and dot
 // directories are skipped). Run it from the repository root: the first directory of a path decides which rules
-// apply (include/ and src/ are the engine; tests/ may use platform code and its own macros, CONVENTIONS 6, 2.8), and
+// apply (ecs/ is the engine; tests/ may use platform code and its own macros, CONVENTIONS 6, 2.8), and
 // the type facts and the list of project files are collected from the project directories there. --area gives a
 // fixture file the rules of that directory; --path makes it the file at that path (file rules included). Exit code: 0 clean, 1 violations found or a test failed, 2 usage or I/O error.
 //
@@ -56,8 +56,7 @@ namespace
 namespace fs = std::filesystem;
 using namespace convention_check;
 
-constexpr std::string_view PROJECT_DIRS[]{"include", "src",  "game",  "app",    "ui",   "ecsui",
-                                          "lab",     "demo", "tools", "config", "tests"};
+constexpr std::string_view PROJECT_DIRS[]{"ecs", "game", "app", "ui", "ecsui", "lab", "demo", "tools", "tests"};
 
 std::optional<std::string> ReadFile(const fs::path& path)
 {
@@ -155,8 +154,11 @@ Project CollectProject(const std::vector<fs::path>& extra)
     {
         const std::string relative{RelativePath(path)};
         project.files.paths.insert(relative);
-        if (path.extension() == ".h" && !relative.starts_with("include/"))
+        if (path.extension() == ".h")
             project.files.headerNames.insert(path.filename().string());
+        const std::string top{relative.substr(0, relative.find('/'))};
+        if (relative.starts_with(top + "/include/" + top + "/"))
+            project.files.scopes.insert(top);
     }
     files.insert(files.end(), extra.begin(), extra.end());
     for (const fs::path& path : files)
@@ -169,7 +171,7 @@ Project CollectProject(const std::vector<fs::path>& extra)
 Area AreaOf(std::string_view relative)
 {
     const std::string_view first{relative.substr(0, relative.find('/'))};
-    if (first == "include" || first == "src")
+    if (first == "ecs")
         return Area::Engine;
     if (first == "tests")
         return Area::Tests;
@@ -178,7 +180,7 @@ Area AreaOf(std::string_view relative)
 
 std::optional<Area> AreaNamed(std::string_view dir)
 {
-    if (dir == "include" || dir == "src")
+    if (dir == "ecs")
         return Area::Engine;
     if (dir == "tests")
         return Area::Tests;

@@ -1,4 +1,4 @@
-// expect-error: plays app/bad_name.h: the file name is not PascalCase
+// expect-error: plays app/src/bad_name.h: the file name is not PascalCase
 #include <vector>  // expect-error: a header starts with #pragma once
 
 namespace app
