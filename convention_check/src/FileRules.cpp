@@ -120,7 +120,8 @@ private:
                    "header does not start with #pragma once (CONVENTIONS 2.10)");
     }
 
-    // The header that belongs to this .cpp (src/X.cpp: include/ecs/X.h; elsewhere the X.h next to it), if any.
+    // The header that belongs to this .cpp (the X.h next to it, or for x/src/X.cpp the public x/include/x/X.h), if
+    // any.
     std::optional<std::string> OwnHeader() const
     {
         if (m_IsHeader)
@@ -129,14 +130,60 @@ private:
         const std::string next{m_Dir.empty() ? name : std::string{m_Dir} + "/" + name};
         if (m_Files.paths.contains(next))
             return next;
-        if (m_TopDir == "src" && m_Files.paths.contains("include/ecs/" + name))
-            return "include/ecs/" + name;
+        const std::string topDir{m_TopDir};
+        const std::string published{topDir + "/include/" + topDir + "/" + name};
+        if (m_Dir == topDir + "/src" && m_Files.paths.contains(published))
+            return published;
         return std::nullopt;
     }
 
-    // 3.6: the own header first; project headers in quotes, engine headers as <ecs/...> (inside include/ecs/ the
-    // engine's headers include each other in quotes, relative to themselves); the config, <EcsConfig.h>, is
-    // included like a header from outside the project.
+    // The first directory of an include ("ecs" for "ecs/World.h"), empty without one.
+    static std::string_view ScopeOf(std::string_view header)
+    {
+        const std::size_t slash{header.find('/')};
+        return slash == std::string_view::npos ? std::string_view{} : header.substr(0, slash);
+    }
+
+    // 3.6 for one include: code of this repository in quotes, everything else in angle brackets. A public header by
+    // its scoped path ("ecs/World.h", from ecs/include/), also next to it; any other project header by its name,
+    // next to the including file. The engine's config, "EcsConfig.h", comes from the directory the build names.
+    void CheckInclude(const Include& include)
+    {
+        const std::string& header{include.header};
+        const std::string_view scope{ScopeOf(header)};
+        const std::string quoted{"\"" + header + "\""};
+        if (include.angle)
+        {
+            if (m_Files.scopes.contains(scope) || (scope.empty() && m_Files.headerNames.contains(header)))
+                Report(include.line, "<" + header + "> is a project header: write " + quoted + " (CONVENTIONS 3.6)");
+            return;
+        }
+        if (!scope.empty())
+        {
+            if (!m_Files.scopes.contains(scope) || !m_Files.paths.contains(std::string{scope} + "/include/" + header))
+                Report(include.line, quoted +
+                                         " is not a public project header (x/include/x/...): a project header is " +
+                                         "included by its scoped path or, next to the file, by its name; a " +
+                                         "third-party one in <> (CONVENTIONS 3.6)");
+            return;
+        }
+        if (header == "EcsConfig.h")
+            return;
+        const std::string dir{m_Dir};
+        if (!m_Files.paths.contains(dir.empty() ? header : dir + "/" + header))
+        {
+            Report(include.line, quoted + " is not next to this file: a project header is included by its scoped " +
+                                     "path (\"game/" + header + "\"), a third-party one in <> (CONVENTIONS 3.6)");
+            return;
+        }
+        const std::size_t published{dir.find("/include/")};
+        if (published != std::string::npos)
+            Report(include.line, "write \"" + dir.substr(published + 9) + "/" + header +
+                                     "\": a public header is included by its scoped path, also next to it " +
+                                     "(CONVENTIONS 3.6)");
+    }
+
+    // 3.6: the own header first, then every include spelled as CheckInclude says.
     void CheckIncludes()
     {
         std::vector<Include> includes{};
@@ -153,18 +200,8 @@ private:
                 Report(includes.empty() ? 1 : includes.front().line,
                        "the first include is the file's own header, " + ownName + " (CONVENTIONS 3.6)");
         }
-        for (std::size_t i{}; i < includes.size(); ++i)
-        {
-            const Include& include{includes[i]};
-            const bool ownFirst{own && i == 0};
-            if (include.angle && include.header.find('/') == std::string::npos && include.header != "EcsConfig.h" &&
-                m_Files.headerNames.contains(include.header))
-                Report(include.line, "<" + include.header + "> is a project header: write \"" + include.header +
-                                         "\" (CONVENTIONS 3.6)");
-            else if (!include.angle && include.header.starts_with("ecs/") && !ownFirst)
-                Report(include.line, "\"" + include.header + "\" is an engine header: write <" + include.header +
-                                         "> (CONVENTIONS 3.6)");
-        }
+        for (const Include& include : includes)
+            CheckInclude(include);
     }
 
     // 2.7: never `using namespace std` (or a namespace inside std) in a header, at any scope: it would reach every
@@ -187,18 +224,13 @@ private:
     void CheckNamespaces()
     {
         std::string_view expected{};
-        if (m_FileName == "EcsConfig.h" || m_TopDir == "include" || m_TopDir == "src" || m_TopDir == "config")
+        if (m_FileName == "EcsConfig.h")
             expected = "ecs";
-        else if (m_TopDir == "game" || m_TopDir == "demo")
+        else if (m_TopDir == "demo")
             expected = "game";
-        else if (m_TopDir == "app")
-            expected = "app";
-        else if (m_TopDir == "ui")
-            expected = "ui";
-        else if (m_TopDir == "ecsui")
-            expected = "ecsui";
-        else if (m_TopDir == "lab")
-            expected = "lab";
+        else if (m_TopDir == "ecs" || m_TopDir == "game" || m_TopDir == "app" || m_TopDir == "ui" ||
+                 m_TopDir == "ecsui" || m_TopDir == "lab")
+            expected = m_TopDir;  // a module's namespace is its name
         else if (m_TopDir != "tests")
             return;  // tools: a namespace per topic
         int depth{};

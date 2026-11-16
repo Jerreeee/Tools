@@ -25,7 +25,7 @@ struct Violation
 // Which rules apply to a file, from its first directory.
 enum class Area
 {
-    Engine,  // include/, src/
+    Engine,  // ecs/
     Tests,  // tests/: may use platform code and its own macros
     Other,
 };

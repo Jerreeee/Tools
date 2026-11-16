@@ -12,11 +12,12 @@
 namespace convention_check
 {
 
-/// The project's source files, as paths relative to the repository root with '/' ("game/Units.h").
+/// The project's source files, as paths relative to the repository root with '/' ("game/src/Units.cpp").
 struct ProjectFiles
 {
     std::set<std::string, std::less<>> paths{};
-    std::set<std::string, std::less<>> headerNames{};  // file names of the headers outside include/ ("Units.h")
+    std::set<std::string, std::less<>> headerNames{};  // file names of all the project's headers ("Units.h")
+    std::set<std::string, std::less<>> scopes{};  // the x of every x/include/x/ ("ecs", "game")
 };
 
 /// The file rules for the file at `path` (relative to the repository root, with '/').
