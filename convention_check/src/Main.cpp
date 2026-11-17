@@ -1,31 +1,39 @@
-// convention_check: checks the coding conventions that clang-format cannot, and fixes what can be fixed safely.
+// convention_check: checks C++ coding conventions that clang-format cannot, and fixes what can be fixed safely.
+// It knows nothing about a project: every rule is off until the configuration file turns it on.
 //
-//   convention_check [--fix] [--exclude PATH]... PATH...
-//   convention_check --test-expect [--area DIR | --path PATH] FILE...
+//   convention_check [--config FILE] [--fix] [--exclude PATH]... [PATH...]
+//                                       no PATH: the configuration's paths
+//   convention_check [--config FILE] --test-expect [--area DIR | --path PATH] FILE...
 //                                       lines marked expect-error must be exactly the reported ones
-//   convention_check --test-fix INPUT EXPECTED            --fix on INPUT must give EXPECTED
+//   convention_check [--config FILE] --test-fix INPUT EXPECTED
+//                                       --fix on INPUT must give EXPECTED
+//   convention_check --list-rules       every rule, with its options
+//
+// The configuration is .convention-check.yaml in the current directory or the nearest one above it (or --config):
+// its directory is the project root (or the `root` it names), and paths are reported relative to the root. It
+// says which rules are on and with which options (`rules`), how areas of the project change them (`areas`: path
+// prefixes), which directories hold the project (`paths`) and which are never entered (`skip`; dot directories
+// never are). A rule's `doc` option names the section of the document (`document`) its messages refer to.
 //
 // The rules:
-// * BraceRules: which control-flow bodies have braces (CONVENTIONS 3.1, 3.1.1, 3.1.2). Fixable.
+// * BraceRules: which control-flow bodies have braces. Fixable.
 // * TokenRules: rules decided by token patterns (attributes, enum class, literals, casts, preprocessor use,
-//   comments, ownership, ...; the list is in CONVENTIONS 3.8).
-// * DeclarationRules: brace initialisation of members and locals (4.1), one member per declaration (3.4), member
-//   names by keyword (2.3). Fixable.
-// * FunctionRules: Try and Get names (2.2), noexcept (4.5). ClassRules: final (4.10), the order in a class (3.2).
-// * FileRules: file names, #pragma once, the order and spelling of includes (2.10, 3.6), namespaces (2.7).
-//   Whether a type has a default constructor comes from TypeFacts, collected from the whole project first.
+//   comments, ownership, ...).
+// * DeclarationRules: brace initialisation of members and locals, one member per declaration, member names by
+//   keyword. Fixable.
+// * FunctionRules: Try and Get names, noexcept. ClassRules: final, the order in a class.
+// * FileRules: file names, #pragma once, the order and spelling of includes, namespaces.
+//   What the rules know about the project's types (TypeFacts) is collected from all its files first.
 //
-// A PATH is a file or a directory, searched recursively for .h / .cpp files (third_party, build* and dot
-// directories are skipped). Run it from the repository root: the first directory of a path decides which rules
-// apply (ecs/ is the engine; tests/ may use platform code and its own macros, CONVENTIONS 6, 2.8), and
-// the type facts and the list of project files are collected from the project directories there. --area gives a
-// fixture file the rules of that directory; --path makes it the file at that path (file rules included). Exit code: 0 clean, 1 violations found or a test failed, 2 usage or I/O error.
+// --area gives a fixture file the rules of that area; --path makes it the file at that path (file rules
+// included). Exit code: 0 clean, 1 violations found or a test failed, 2 usage, configuration or I/O error.
 //
-// --fix rewrites the files in place: braces first, then declarations and east const. It keeps the indentation right for code that
-// clang-format already formatted; run clang-format on the fixed files afterwards, and build: a value that narrows
-// does not compile in braces and needs an explicit conversion (4.4).
+// --fix rewrites the files in place: braces first, then declarations and east const. It keeps the indentation right
+// for code that clang-format already formatted; run clang-format on the fixed files afterwards, and build: a value
+// that narrows does not compile in braces and needs an explicit conversion.
 #include "BraceRules.h"
 #include "ClassRules.h"
+#include "Config.h"
 #include "DeclarationRules.h"
 #include "Edits.h"
 #include "FileRules.h"
@@ -38,6 +46,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdio>
+#include <expected>
 #include <filesystem>
 #include <fstream>
 #include <ios>
@@ -55,8 +64,6 @@ namespace
 
 namespace fs = std::filesystem;
 using namespace convention_check;
-
-constexpr std::string_view PROJECT_DIRS[]{"ecs", "game", "app", "ui", "ecsui", "lab", "demo", "tools", "tests"};
 
 std::optional<std::string> ReadFile(const fs::path& path)
 {
@@ -81,10 +88,9 @@ bool IsSource(const fs::path& path)
     return ext == ".h" || ext == ".cpp";
 }
 
-bool IsSkippedDir(const fs::path& dir, const std::vector<fs::path>& excludes)
+bool IsSkippedDir(const fs::path& dir, const Config& config, const std::vector<fs::path>& excludes)
 {
-    const std::string name{dir.filename().string()};
-    if (name == "third_party" || name.starts_with("build") || (name.starts_with(".") && name != "." && name != ".."))
+    if (config.IsSkippedDir(dir.filename().string()))
         return true;
     std::error_code ec{};
     return std::any_of(excludes.begin(), excludes.end(),
@@ -92,7 +98,7 @@ bool IsSkippedDir(const fs::path& dir, const std::vector<fs::path>& excludes)
 }
 
 // The source files under `paths`, sorted. Returns false (after printing why) when a path does not exist.
-bool CollectFiles(const std::vector<fs::path>& paths, const std::vector<fs::path>& excludes,
+bool CollectFiles(const std::vector<fs::path>& paths, const Config& config, const std::vector<fs::path>& excludes,
                   std::vector<fs::path>& files)
 {
     for (const fs::path& path : paths)
@@ -111,7 +117,7 @@ bool CollectFiles(const std::vector<fs::path>& paths, const std::vector<fs::path
         fs::recursive_directory_iterator it{path, ec};
         for (; !ec && it != fs::recursive_directory_iterator{}; it.increment(ec))
         {
-            if (it->is_directory(ec) && IsSkippedDir(it->path(), excludes))
+            if (it->is_directory(ec) && IsSkippedDir(it->path(), config, excludes))
                 it.disable_recursion_pending();
             else if (it->is_regular_file(ec) && IsSource(it->path()))
                 files.push_back(it->path());
@@ -129,30 +135,37 @@ struct Project
     ProjectFiles files{};
 };
 
-// A path relative to the current directory with '/', or nothing for a file outside it.
-std::string RelativePath(const fs::path& path)
+// A path relative to the project root with '/', or nothing for a file outside it.
+std::string RelativePath(const fs::path& path, const Config& config)
 {
     std::error_code ec{};
-    const std::string relative{fs::proximate(path, ec).generic_string()};
+    const std::string relative{fs::proximate(fs::absolute(path, ec), config.Root(), ec).generic_string()};
     return ec || relative.starts_with("..") ? std::string{} : relative;
 }
 
-// The project directories under the current directory, and the `extra` files.
-Project CollectProject(const std::vector<fs::path>& extra)
+// The configuration's project directories that exist.
+std::vector<fs::path> ProjectRoots(const Config& config)
 {
     std::vector<fs::path> roots{};
-    for (const std::string_view dir : PROJECT_DIRS)
+    for (const std::string& dir : config.Paths())
     {
         std::error_code ec{};
-        if (fs::is_directory(dir, ec))
-            roots.emplace_back(dir);
+        const fs::path path{config.Root() / dir};
+        if (fs::exists(path, ec))
+            roots.push_back(path);
     }
+    return roots;
+}
+
+// The project's files and what they say about its types, and the `extra` files' types.
+Project CollectProject(const Config& config, const std::vector<fs::path>& extra)
+{
     std::vector<fs::path> files{};
-    CollectFiles(roots, {}, files);
+    CollectFiles(ProjectRoots(config), config, {}, files);
     Project project{};
     for (const fs::path& path : files)
     {
-        const std::string relative{RelativePath(path)};
+        const std::string relative{RelativePath(path, config)};
         project.files.paths.insert(relative);
         if (path.extension() == ".h")
             project.files.headerNames.insert(path.filename().string());
@@ -167,41 +180,20 @@ Project CollectProject(const std::vector<fs::path>& extra)
     return project;
 }
 
-// The rules a file gets from its first directory.
-Area AreaOf(std::string_view relative)
-{
-    const std::string_view first{relative.substr(0, relative.find('/'))};
-    if (first == "ecs")
-        return Area::Engine;
-    if (first == "tests")
-        return Area::Tests;
-    return Area::Other;
-}
-
-std::optional<Area> AreaNamed(std::string_view dir)
-{
-    if (dir == "ecs")
-        return Area::Engine;
-    if (dir == "tests")
-        return Area::Tests;
-    if (std::find(std::begin(PROJECT_DIRS), std::end(PROJECT_DIRS), dir) != std::end(PROJECT_DIRS))
-        return Area::Other;
-    return std::nullopt;
-}
-
 // Every violation of one source text, in line order. `path` is relative to the root; empty: no file rules.
-std::vector<Violation> CheckSource(std::string_view src, std::string_view path, Area area, const Project& project)
+std::vector<Violation> CheckSource(std::string_view src, std::string_view path, const Rules& rules,
+                                   const Project& project)
 {
     const SplitTokens tokens{Split(Tokenize(src))};
-    std::vector<Violation> all{CheckBraces(tokens.code, tokens.comments)};
+    std::vector<Violation> all{CheckBraces(tokens.code, tokens.comments, rules)};
     for (const std::vector<Violation>& more :
-         {CheckTokenRules(tokens.code, tokens.comments, area),
-          CheckDeclarations(src, tokens.code, tokens.comments, project.facts),
-          CheckFunctions(tokens.code, project.facts), CheckClasses(tokens.code, project.facts)})
+         {CheckTokenRules(tokens.code, tokens.comments, rules),
+          CheckDeclarations(src, tokens.code, tokens.comments, project.facts, rules),
+          CheckFunctions(tokens.code, project.facts, rules), CheckClasses(tokens.code, project.facts, rules)})
         all.insert(all.end(), more.begin(), more.end());
     if (!path.empty())
     {
-        const std::vector<Violation> fileRules{CheckFileRules(path, tokens.code, project.files)};
+        const std::vector<Violation> fileRules{CheckFileRules(path, tokens.code, project.files, rules)};
         all.insert(all.end(), fileRules.begin(), fileRules.end());
     }
     std::stable_sort(all.begin(), all.end(), [](const Violation& a, const Violation& b) { return a.line < b.line; });
@@ -209,16 +201,16 @@ std::vector<Violation> CheckSource(std::string_view src, std::string_view path, 
 }
 
 // The braces, then the declarations and token rules, each until nothing fixable is left (or a few passes).
-std::string FixSource(std::string src, const TypeFacts& facts)
+std::string FixSource(std::string src, const TypeFacts& facts, const Rules& rules, int indentWidth)
 {
     std::vector<Violation> remaining{};
-    src = FixBraces(std::move(src), remaining);
+    src = FixBraces(std::move(src), rules, indentWidth, remaining);
     for (int pass{}; pass < 4; ++pass)
     {
         std::vector<Edit> edits{};
         const SplitTokens tokens{Split(Tokenize(src))};
-        for (const std::vector<Violation>& found : {CheckDeclarations(src, tokens.code, tokens.comments, facts),
-                                                    CheckTokenRules(tokens.code, tokens.comments, Area::Other)})
+        for (const std::vector<Violation>& found : {CheckDeclarations(src, tokens.code, tokens.comments, facts, rules),
+                                                    CheckTokenRules(tokens.code, tokens.comments, rules)})
             for (const Violation& v : found)
                 edits.insert(edits.end(), v.edits.begin(), v.edits.end());
         if (edits.empty())
@@ -228,18 +220,29 @@ std::string FixSource(std::string src, const TypeFacts& facts)
     return src;
 }
 
-void Print(const fs::path& path, const std::vector<Violation>& violations)
+// Prints the violations of the file at `path` (`relative`: from the project root, or empty outside it).
+void Print(const fs::path& path, std::string_view relative, const std::vector<Violation>& violations,
+           const Rules& rules)
 {
+    const std::string name{relative.empty() ? path.string() : std::string{relative}};
     for (const Violation& v : violations)
-        std::printf("%s:%d: %s\n", path.string().c_str(), v.line, v.message.c_str());
+        std::printf("%s:%d: %s%s\n", name.c_str(), v.line, v.message.c_str(), rules.Suffix(v.rule).c_str());
 }
 
-int RunCheck(const std::vector<fs::path>& paths, const std::vector<fs::path>& excludes, bool fix)
+int RunCheck(const Config& config, std::vector<fs::path> paths, const std::vector<fs::path>& excludes, bool fix)
 {
-    std::vector<fs::path> files{};
-    if (!CollectFiles(paths, excludes, files))
+    if (paths.empty())
+        paths = ProjectRoots(config);
+    if (paths.empty())
+    {
+        std::fprintf(stderr, "convention_check: nothing to check (no PATH, and no existing `paths` in the "
+                             "configuration)\n");
         return 2;
-    const Project project{CollectProject(files)};
+    }
+    std::vector<fs::path> files{};
+    if (!CollectFiles(paths, config, excludes, files))
+        return 2;
+    const Project project{CollectProject(config, files)};
     std::size_t total{};
     std::size_t fixedFiles{};
     for (const fs::path& path : files)
@@ -250,12 +253,12 @@ int RunCheck(const std::vector<fs::path>& paths, const std::vector<fs::path>& ex
             std::fprintf(stderr, "convention_check: cannot read %s\n", path.string().c_str());
             return 2;
         }
-        const std::string relative{RelativePath(path)};
-        const Area area{AreaOf(relative)};
-        std::vector<Violation> violations{CheckSource(*src, relative, area, project)};
+        const std::string relative{RelativePath(path, config)};
+        const Rules rules{config.For(relative)};
+        std::vector<Violation> violations{CheckSource(*src, relative, rules, project)};
         if (fix && !violations.empty())
         {
-            const std::string fixed{FixSource(*src, project.facts)};
+            const std::string fixed{FixSource(*src, project.facts, rules, config.IndentWidth())};
             if (fixed != *src)
             {
                 if (!WriteFile(path, fixed))
@@ -265,25 +268,29 @@ int RunCheck(const std::vector<fs::path>& paths, const std::vector<fs::path>& ex
                 }
                 std::printf("fixed %s\n", path.string().c_str());
                 ++fixedFiles;
-                violations = CheckSource(fixed, relative, area, project);
+                violations = CheckSource(fixed, relative, rules, project);
             }
         }
-        Print(path, violations);
+        Print(path, relative, violations, rules);
         total += violations.size();
     }
     if (fixedFiles > 0)
         std::printf("convention_check: fixed %zu file(s); run clang-format on them and build\n", fixedFiles);
     if (total > 0)
-        std::printf("convention_check: %zu violation(s) of the coding conventions (docs/CONVENTIONS.md)\n", total);
+    {
+        const std::string document{config.DocumentFile().empty() ? std::string{} : " (" + config.DocumentFile() + ")"};
+        std::printf("convention_check: %zu violation(s) of the coding conventions%s\n", total, document.c_str());
+    }
     return total > 0 ? 1 : 0;
 }
 
 // Every line containing "expect-error" must be reported, and nothing else. The type facts come from the fixtures,
-// the project files from the project directories under the current directory. `playedPath`: the file each
-// fixture plays (empty: none, no file rules).
-int RunTestExpect(const std::vector<fs::path>& files, Area area, std::string_view playedPath)
+// the project files from the configuration's paths. `playedPath`: the file each fixture plays (empty: none, no
+// file rules); `area`: the area whose rules apply when there is none.
+int RunTestExpect(const Config& config, const std::vector<fs::path>& files, std::string_view area,
+                  std::string_view playedPath)
 {
-    Project project{CollectProject({})};
+    Project project{CollectProject(config, {})};
     project.facts = TypeFacts{};
     std::vector<std::string> sources{};
     for (const fs::path& path : files)
@@ -297,6 +304,7 @@ int RunTestExpect(const std::vector<fs::path>& files, Area area, std::string_vie
         project.facts.Collect(Split(Tokenize(*src)).code);
         sources.push_back(*src);
     }
+    const Rules rules{config.For(playedPath.empty() ? area : playedPath)};
     int failures{};
     for (std::size_t i{}; i < files.size(); ++i)
     {
@@ -307,13 +315,13 @@ int RunTestExpect(const std::vector<fs::path>& files, Area area, std::string_vie
                 t.text.find("expect-error") != std::string_view::npos)
                 expected.insert(t.line);
         std::set<int> reported{};
-        for (const Violation& v :
-             CheckSource(sources[i], playedPath, playedPath.empty() ? area : AreaOf(playedPath), project))
+        for (const Violation& v : CheckSource(sources[i], playedPath, rules, project))
         {
             reported.insert(v.line);
             if (!expected.contains(v.line))
             {
-                std::printf("%s:%d: unexpected: %s\n", fixture.c_str(), v.line, v.message.c_str());
+                std::printf("%s:%d: unexpected: %s%s\n", fixture.c_str(), v.line, v.message.c_str(),
+                            rules.Suffix(v.rule).c_str());
                 ++failures;
             }
         }
@@ -330,7 +338,7 @@ int RunTestExpect(const std::vector<fs::path>& files, Area area, std::string_vie
     return failures == 0 ? 0 : 1;
 }
 
-int RunTestFix(const fs::path& inputPath, const fs::path& expectedPath)
+int RunTestFix(const Config& config, const fs::path& inputPath, const fs::path& expectedPath)
 {
     const std::optional<std::string> input{ReadFile(inputPath)};
     const std::optional<std::string> expected{ReadFile(expectedPath)};
@@ -341,9 +349,10 @@ int RunTestFix(const fs::path& inputPath, const fs::path& expectedPath)
     }
     Project project{};
     project.facts.Collect(Split(Tokenize(*input)).code);
-    const std::string fixed{FixSource(*input, project.facts)};
-    const std::vector<Violation> remaining{CheckSource(fixed, {}, Area::Other, project)};
-    Print(inputPath, remaining);
+    const Rules rules{config.For({})};
+    const std::string fixed{FixSource(*input, project.facts, rules, config.IndentWidth())};
+    const std::vector<Violation> remaining{CheckSource(fixed, {}, rules, project)};
+    Print(inputPath, {}, remaining, rules);
     if (fixed == *expected && remaining.empty())
     {
         std::printf("convention_check --test-fix: passed\n");
@@ -370,11 +379,21 @@ int RunTestFix(const fs::path& inputPath, const fs::path& expectedPath)
     return 1;
 }
 
+int ListRules()
+{
+    for (const RuleInfo& rule : AllRules())
+        std::printf("%-36s %.*s%s%.*s\n", std::string{rule.id}.c_str(), int(rule.summary.size()), rule.summary.data(),
+                    rule.options.empty() ? "" : "; options: ", int(rule.options.size()), rule.options.data());
+    std::printf("Every rule also takes `doc`: the section of the configured document its messages name.\n");
+    return 0;
+}
+
 int Usage()
 {
-    std::fprintf(stderr, "usage: convention_check [--fix] [--exclude PATH]... PATH...\n"
-                         "       convention_check --test-expect [--area DIR | --path PATH] FILE...\n"
-                         "       convention_check --test-fix INPUT EXPECTED\n");
+    std::fprintf(stderr, "usage: convention_check [--config FILE] [--fix] [--exclude PATH]... [PATH...]\n"
+                         "       convention_check [--config FILE] --test-expect [--area DIR | --path PATH] FILE...\n"
+                         "       convention_check [--config FILE] --test-fix INPUT EXPECTED\n"
+                         "       convention_check --list-rules\n");
     return 2;
 }
 
@@ -382,30 +401,49 @@ int Usage()
 
 int main(int argc, char** argv)
 {
-    const std::vector<std::string_view> args(argv + 1, argv + argc);
+    std::vector<std::string_view> args(argv + 1, argv + argc);
+    if (args.size() == 1 && args.front() == "--list-rules")
+        return ListRules();
+    std::optional<fs::path> configPath{};
+    if (args.size() >= 2 && args.front() == "--config")
+    {
+        configPath = fs::path{args[1]};
+        args.erase(args.begin(), args.begin() + 2);
+    }
+    else
+    {
+        std::error_code ec{};
+        configPath = TryFindConfig(fs::current_path(ec));
+    }
+    if (!configPath)
+    {
+        std::fprintf(stderr, "convention_check: no %s in this directory or above it (or pass --config FILE)\n",
+                     std::string{CONFIG_FILE_NAME}.c_str());
+        return 2;
+    }
+    const std::expected<Config, std::string> config{Config::Load(*configPath)};
+    if (!config)
+    {
+        std::fprintf(stderr, "convention_check: %s\n", config.error().c_str());
+        return 2;
+    }
+
     if (!args.empty() && args.front() == "--test-expect")
     {
         std::size_t first{1};
-        Area area{Area::Other};
+        std::string_view area{};
         std::string_view path{};
-        if (args.size() > 2 && args[1] == "--area")
+        if (args.size() > 2 && (args[1] == "--area" || args[1] == "--path"))
         {
-            const std::optional<Area> named{AreaNamed(args[2])};
-            if (!named)
-                return Usage();
-            area = *named;
+            (args[1] == "--area" ? area : path) = args[2];
             first = 3;
         }
-        else if (args.size() > 2 && args[1] == "--path")
-        {
-            path = args[2];
-            first = 3;
-        }
-        return args.size() <= first ? Usage()
-                                    : RunTestExpect({args.begin() + std::ptrdiff_t(first), args.end()}, area, path);
+        return args.size() <= first
+                   ? Usage()
+                   : RunTestExpect(*config, {args.begin() + std::ptrdiff_t(first), args.end()}, area, path);
     }
     if (!args.empty() && args.front() == "--test-fix")
-        return args.size() != 3 ? Usage() : RunTestFix(args[1], args[2]);
+        return args.size() != 3 ? Usage() : RunTestFix(*config, args[1], args[2]);
 
     bool fix{};
     std::vector<fs::path> excludes{};
@@ -421,7 +459,5 @@ int main(int argc, char** argv)
         else
             paths.emplace_back(args[i]);
     }
-    if (paths.empty())
-        return Usage();
-    return RunCheck(paths, excludes, fix);
+    return RunCheck(*config, std::move(paths), excludes, fix);
 }
