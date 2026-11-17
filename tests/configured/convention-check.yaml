@@ -1,0 +1,18 @@
+# A configuration that differs from the project's on purpose: other names and options, and an area that turns a
+# rule off and another on. Used with Configured.cpp.txt (--area lib).
+paths: []
+rules:
+  enums.enum-class: on
+  preprocessor.conditions: {allowed: [NDEBUG, "MYLIB_*"]}
+  attributes.allowed: {allowed: [nodiscard, maybe_unused]}
+  members.naming: {class: m_camelCase, struct: snake_case}
+  classes.member-order:
+    first: [KIND]
+    class: [data, constructors, methods, types, constants]
+    struct: [types, constants, data, constructors, methods]
+  functions.try: {prefix: Find, maybe-type-prefixes: [Maybe]}
+  comments.no-document-references: {paths: ["wiki/"], numbered: [TICKET]}
+areas:
+  lib:
+    enums.enum-class: off
+    errors.no-throw: {instead: "return an error code"}

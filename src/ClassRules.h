@@ -1,5 +1,7 @@
 #pragma once
-// The rules about class bodies: `final` (CONVENTIONS 4.10) and the order of sections and members (3.2).
+// The rules about class bodies: `final` (classes.final) and the order of sections and members
+// (classes.public-first, classes.member-order).
+#include "Config.h"
 #include "Tokens.h"
 #include "TypeFacts.h"
 #include "Violation.h"
@@ -9,6 +11,6 @@
 namespace convention_check
 {
 
-std::vector<Violation> CheckClasses(const std::vector<Token>& code, const TypeFacts& facts);
+std::vector<Violation> CheckClasses(const std::vector<Token>& code, const TypeFacts& facts, const Rules& rules);
 
 }  // namespace convention_check

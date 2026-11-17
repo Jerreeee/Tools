@@ -1,9 +1,10 @@
 #include "FileRules.h"
 
+#include "Config.h"
+#include "Patterns.h"
 #include "Tokens.h"
 #include "Violation.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -44,17 +45,11 @@ std::optional<Include> ParseInclude(const Token& t)
     return Include{std::string{text.substr(open + 1, close - open - 1)}, angle, t.line};
 }
 
-bool IsPascalCase(std::string_view name)
-{
-    return !name.empty() && name.front() >= 'A' && name.front() <= 'Z' &&
-           std::all_of(name.begin(), name.end(), [](char c) { return IsIdentChar(c) && c != '_'; });
-}
-
 class FileChecker final
 {
 public:
-    FileChecker(std::string_view path, const std::vector<Token>& code, const ProjectFiles& files)
-        : m_Code{code}, m_Files{files}
+    FileChecker(std::string_view path, const std::vector<Token>& code, const ProjectFiles& files, const Rules& rules)
+        : m_Code{code}, m_Files{files}, m_Rules{rules}
     {
         const std::size_t slash{path.rfind('/')};
         m_Dir = slash == std::string_view::npos ? std::string_view{} : path.substr(0, slash);
@@ -77,22 +72,26 @@ public:
     }
 
 private:
-    void Report(int line, std::string message)
+    void Report(std::string_view rule, int line, std::string message)
     {
+        if (!m_Rules.On(rule))
+            return;
         Violation v{};
         v.line = line;
+        v.rule = rule;
         v.message = std::move(message);
         m_Violations.push_back(std::move(v));
     }
 
-    // 2.10: files are PascalCase.
+    // The naming style of file names (files.name-case).
     void CheckName()
     {
-        if (!IsPascalCase(m_Stem))
-            Report(1, "file name " + std::string{m_FileName} + ": files are PascalCase (CONVENTIONS 2.10)");
+        const std::string style{m_Rules.Text("files.name-case", "case", "PascalCase")};
+        if (!MatchesNameStyle(m_Stem, style))
+            Report("files.name-case", 1, "file name " + std::string{m_FileName} + ": files are " + style);
     }
 
-    // 2.10: headers start with #pragma once.
+    // Headers start with #pragma once.
     void CheckPragmaOnce()
     {
         if (!m_IsHeader)
@@ -116,12 +115,12 @@ private:
             }
         }
         if (!first)
-            Report(m_Code.empty() ? 1 : m_Code.front().line,
-                   "header does not start with #pragma once (CONVENTIONS 2.10)");
+            Report("files.pragma-once", m_Code.empty() ? 1 : m_Code.front().line,
+                   "header does not start with #pragma once");
     }
 
-    // The header that belongs to this .cpp (the X.h next to it, or for x/src/X.cpp the public x/include/x/X.h), if
-    // any.
+    // The header that belongs to this .cpp (the X.h next to it, or with includes.modules the public x/include/x/X.h
+    // of x/src/X.cpp), if any.
     std::optional<std::string> OwnHeader() const
     {
         if (m_IsHeader)
@@ -132,7 +131,7 @@ private:
             return next;
         const std::string topDir{m_TopDir};
         const std::string published{topDir + "/include/" + topDir + "/" + name};
-        if (m_Dir == topDir + "/src" && m_Files.paths.contains(published))
+        if (m_Rules.On("includes.modules") && m_Dir == topDir + "/src" && m_Files.paths.contains(published))
             return published;
         return std::nullopt;
     }
@@ -144,68 +143,81 @@ private:
         return slash == std::string_view::npos ? std::string_view{} : header.substr(0, slash);
     }
 
-    // 3.6 for one include: code of this repository in quotes, everything else in angle brackets. A public header by
-    // its scoped path ("ecs/World.h", from ecs/include/), also next to it; any other project header by its name,
-    // next to the including file. The engine's config, "EcsConfig.h", comes from the directory the build names.
+    bool IsUnscoped(std::string_view header) const
+    {
+        for (const std::string& name : m_Rules.List("includes.modules", "unscoped"))
+            if (name == header)
+                return true;
+        return false;
+    }
+
+    // includes.modules for one include: the project's headers in quotes, everything else in angle brackets. A
+    // public header (x/include/x/) by its scoped path, also next to it; any other project header by its name, next
+    // to the including file. An `unscoped` header comes from an include path by its name.
     void CheckInclude(const Include& include)
     {
+        const std::string_view rule{"includes.modules"};
         const std::string& header{include.header};
         const std::string_view scope{ScopeOf(header)};
         const std::string quoted{"\"" + header + "\""};
         if (include.angle)
         {
             if (m_Files.scopes.contains(scope) || (scope.empty() && m_Files.headerNames.contains(header)))
-                Report(include.line, "<" + header + "> is a project header: write " + quoted + " (CONVENTIONS 3.6)");
+                Report(rule, include.line, "<" + header + "> is a project header: write " + quoted);
             return;
         }
         if (!scope.empty())
         {
             if (!m_Files.scopes.contains(scope) || !m_Files.paths.contains(std::string{scope} + "/include/" + header))
-                Report(include.line, quoted +
-                                         " is not a public project header (x/include/x/...): a project header is " +
-                                         "included by its scoped path or, next to the file, by its name; a " +
-                                         "third-party one in <> (CONVENTIONS 3.6)");
+                Report(rule, include.line,
+                       quoted + " is not a public project header (x/include/x/...): a project header is included by "
+                                "its scoped path or, next to the file, by its name; a third-party one in <>");
             return;
         }
-        if (header == "EcsConfig.h")
+        if (IsUnscoped(header))
             return;
         const std::string dir{m_Dir};
         if (!m_Files.paths.contains(dir.empty() ? header : dir + "/" + header))
         {
-            Report(include.line, quoted + " is not next to this file: a project header is included by its scoped " +
-                                     "path (\"game/" + header + "\"), a third-party one in <> (CONVENTIONS 3.6)");
+            Report(rule, include.line,
+                   quoted +
+                       " is not next to this file: a public project header is included by its scoped path "
+                       "(\"module/" +
+                       header + "\"), a third-party one in <>");
             return;
         }
         const std::size_t published{dir.find("/include/")};
         if (published != std::string::npos)
-            Report(include.line, "write \"" + dir.substr(published + 9) + "/" + header +
-                                     "\": a public header is included by its scoped path, also next to it " +
-                                     "(CONVENTIONS 3.6)");
+            Report(rule, include.line,
+                   "write \"" + dir.substr(published + 9) + "/" + header +
+                       "\": a public header is included by its scoped path, also next to it");
     }
 
-    // 3.6: the own header first, then every include spelled as CheckInclude says.
+    // The own header first (includes.own-header-first), then every include as CheckInclude says.
     void CheckIncludes()
     {
         std::vector<Include> includes{};
         for (const Token& t : m_Code)
             if (std::optional<Include> include{ParseInclude(t)})
                 includes.push_back(*include);
-        const std::optional<std::string> own{OwnHeader()};
-        if (own)
+        if (OwnHeader())
         {
             const std::string ownName{std::string{m_Stem} + ".h"};
             const bool first{!includes.empty() &&
                              (includes.front().header == ownName || includes.front().header.ends_with("/" + ownName))};
             if (!first)
-                Report(includes.empty() ? 1 : includes.front().line,
-                       "the first include is the file's own header, " + ownName + " (CONVENTIONS 3.6)");
+                Report("includes.own-header-first", includes.empty() ? 1 : includes.front().line,
+                       "the first include is the file's own header, " + ownName);
         }
-        for (const Include& include : includes)
-            CheckInclude(include);
+        if (m_Rules.On("includes.modules"))
+        {
+            for (const Include& include : includes)
+                CheckInclude(include);
+        }
     }
 
-    // 2.7: never `using namespace std` (or a namespace inside std) in a header, at any scope: it would reach every
-    // file that includes the header. A .cpp may use it.
+    // Never `using namespace std` (or a namespace inside std) in a header, at any scope: it would reach every file
+    // that includes the header. A .cpp may use it.
     void CheckUsingStd()
     {
         if (!m_IsHeader)
@@ -215,24 +227,29 @@ private:
             const bool usingStd{m_Code[i].text == "using" && m_Code[i + 1].text == "namespace" &&
                                 m_Code[i + 2].text == "std" && m_Code[i].kind == TokenKind::Identifier};
             if (usingStd)
-                Report(m_Code[i].line, "using namespace std in a header: write std:: (CONVENTIONS 2.7)");
+                Report("namespaces.no-using-std-in-header", m_Code[i].line,
+                       "using namespace std in a header: write std::");
         }
     }
 
-    // 2.7 and 7: the namespace of each directory. std is allowed everywhere (std::hash specialisations), anonymous
-    // namespaces in .cpp files.
+    // The namespace pattern of this file (namespaces.by-directory: its name in `files`, else its top directory in
+    // `directories`), or empty: not checked.
+    std::string ExpectedNamespace() const
+    {
+        for (const auto& [name, pattern] : m_Rules.Pairs("namespaces.by-directory", "files"))
+            if (name == m_FileName)
+                return pattern;
+        for (const auto& [dir, pattern] : m_Rules.Pairs("namespaces.by-directory", "directories"))
+            if (dir == m_TopDir)
+                return pattern;
+        return {};
+    }
+
+    // The namespace of each directory; std is allowed everywhere (std::hash specialisations), anonymous namespaces
+    // in .cpp files.
     void CheckNamespaces()
     {
-        std::string_view expected{};
-        if (m_FileName == "EcsConfig.h")
-            expected = "ecs";
-        else if (m_TopDir == "demo")
-            expected = "game";
-        else if (m_TopDir == "ecs" || m_TopDir == "game" || m_TopDir == "app" || m_TopDir == "ui" ||
-                 m_TopDir == "ecsui" || m_TopDir == "lab")
-            expected = m_TopDir;  // a module's namespace is its name
-        else if (m_TopDir != "tests")
-            return;  // tools: a namespace per topic
+        const std::string expected{ExpectedNamespace()};
         int depth{};
         for (std::size_t i{}; i < m_Code.size(); ++i)
         {
@@ -249,28 +266,28 @@ private:
             if (next < m_Code.size() && m_Code[next].text == "{")
             {
                 if (m_IsHeader)
-                    Report(t.line, "anonymous namespace in a header: it belongs in a .cpp (CONVENTIONS 2.7)");
+                    Report("namespaces.no-anonymous-in-header", t.line,
+                           "anonymous namespace in a header: it belongs in a .cpp");
                 continue;
             }
-            if (next >= m_Code.size() || m_Code[next].kind != TokenKind::Identifier)
+            if (expected.empty() || next >= m_Code.size() || m_Code[next].kind != TokenKind::Identifier)
                 continue;
             if (next + 1 < m_Code.size() && m_Code[next + 1].text == "=")
                 continue;  // namespace alias
             const std::string_view name{m_Code[next].text};
-            if (name == "std" || name == "inline")
+            if (name == "std" || name == "inline" || MatchesGlob(expected, name))
                 continue;
-            const bool ok{expected.empty() ? name.ends_with("_types") : name == expected};
-            if (!ok)
-                Report(t.line, expected.empty()
-                                   ? "namespace " + std::string{name} +
-                                         " in tests: tests use anonymous namespaces and <topic>_types (CONVENTIONS 7)"
-                                   : "namespace " + std::string{name} + " in " + std::string{m_TopDir} +
-                                         "/: its code is in namespace " + std::string{expected} + " (CONVENTIONS 2.7)");
+            const std::string where{m_TopDir.empty() ? std::string{m_FileName} : std::string{m_TopDir} + "/"};
+            Report("namespaces.by-directory", t.line,
+                   "namespace " + std::string{name} + " in " + where + ": " +
+                       (expected.find('*') == std::string::npos ? "its code is in namespace " + expected
+                                                                : "its namespaces are anonymous or match " + expected));
         }
     }
 
     const std::vector<Token>& m_Code;
     const ProjectFiles& m_Files;
+    const Rules& m_Rules;
     std::string_view m_Dir{};
     std::string_view m_TopDir{};
     std::string_view m_FileName{};
@@ -281,9 +298,10 @@ private:
 
 }  // namespace
 
-std::vector<Violation> CheckFileRules(std::string_view path, const std::vector<Token>& code, const ProjectFiles& files)
+std::vector<Violation> CheckFileRules(std::string_view path, const std::vector<Token>& code, const ProjectFiles& files,
+                                      const Rules& rules)
 {
-    return FileChecker{path, code, files}.Run();
+    return FileChecker{path, code, files, rules}.Run();
 }
 
 }  // namespace convention_check

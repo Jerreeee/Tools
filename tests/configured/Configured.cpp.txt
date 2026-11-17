@@ -1,0 +1,48 @@
+// Fixture for convention_check --test-expect --area lib with configured/convention-check.yaml (not compiled): the
+// options of that configuration, not the project's.
+#if MYLIB_DEBUG && !defined(NDEBUG)
+#endif
+#if ECS_FAST  // expect-error: only NDEBUG and MYLIB_* may switch code here
+#endif
+
+enum Plain  // enums.enum-class is off in the area lib
+{
+    A,
+};
+
+[[nodiscard]] int Count();
+[[maybe_unused]] int Spare();
+[[noreturn]] void Stop();  // expect-error: not an allowed attribute here
+
+class Widget
+{
+public:
+    int m_count{};
+    int m_Total{};  // expect-error: a class's data members are m_camelCase here
+    Widget();
+    void Draw();
+    using Size = int;
+    static constexpr int LIMIT{4};
+    int m_late{};  // expect-error: data members come first in a class here
+};
+
+struct Point
+{
+    static constexpr int KIND{1};
+    float x_pos{};
+    float yPos{};  // expect-error: a struct's data members are snake_case here
+};
+
+MaybeSlot FindSlot(int key);
+int* FindPointer(int key);
+int FindCount(int key);  // expect-error: a Find name returns a pointer or a Maybe... type here
+int TryCount(int key);
+
+void Fail()
+{
+    throw 1;  // expect-error: errors.no-throw is on in the area lib
+}
+
+// The reason is in wiki/Design.  expect-error: a configured document path
+// TICKET 12 explains this.  expect-error: a configured numbered word
+// docs/ and CONVENTIONS.md name nothing here.
