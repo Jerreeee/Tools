@@ -67,47 +67,47 @@ private:
             { return c.offset > open.offset && c.offset < end && (c.startsLine || c.line == open.line); });
     }
 
-    static bool IsPlain(const Node* content)
+    static bool IsPlain(const Node* contentPtr)
     {
-        return content != nullptr &&
-               (content->kind == NodeKind::Empty || (content->kind == NodeKind::Plain && !content->hasMultiLineLambda));
+        return contentPtr != nullptr && (contentPtr->kind == NodeKind::Empty ||
+                                         (contentPtr->kind == NodeKind::Plain && !contentPtr->hasMultiLineLambda));
     }
 
     // Rule 1: why an if branch with this content needs braces, or nothing.
-    static std::optional<std::string> IfReason(const Node* content)
+    static std::optional<std::string> IfReason(const Node* contentPtr)
     {
-        if (IsPlain(content))
+        if (IsPlain(contentPtr))
             return std::nullopt;
-        return "it " + Describe(content);
+        return "it " + Describe(contentPtr);
     }
 
     // Rule 2 and 3: why a loop with this content needs braces, or nothing.
-    std::optional<std::string> LoopReason(const Node* content) const
+    std::optional<std::string> LoopReason(const Node* contentPtr) const
     {
-        if (IsPlain(content))
+        if (IsPlain(contentPtr))
             return std::nullopt;
-        if (content != nullptr && content->kind == NodeKind::Loop)
+        if (contentPtr != nullptr && contentPtr->kind == NodeKind::Loop)
         {
-            if (const std::optional<std::string> inner{LoopReason(Content(content->children.front()))})
+            if (const std::optional<std::string> inner{LoopReason(Content(contentPtr->children.front()))})
                 return "the loop inside needs braces (" + *inner + ")";
             return std::nullopt;
         }
-        if (content != nullptr && content->kind == NodeKind::If)
+        if (contentPtr != nullptr && contentPtr->kind == NodeKind::If)
         {
-            if (content->hasElse || content->children.size() > 1)
+            if (contentPtr->hasElse || contentPtr->children.size() > 1)
                 return "the if inside has an else";
-            if (const std::optional<std::string> inner{IfReason(Content(content->children.front()))})
+            if (const std::optional<std::string> inner{IfReason(Content(contentPtr->children.front()))})
                 return "the if inside needs braces (" + *inner + ")";
             return std::nullopt;
         }
-        return "it " + Describe(content);
+        return "it " + Describe(contentPtr);
     }
 
-    static std::string Describe(const Node* content)
+    static std::string Describe(const Node* contentPtr)
     {
-        if (content == nullptr)
+        if (contentPtr == nullptr)
             return "holds several statements";
-        switch (content->kind)
+        switch (contentPtr->kind)
         {
             case NodeKind::If:
                 return "contains an if";
@@ -121,7 +121,7 @@ private:
             case NodeKind::Block:
                 return "contains a nested block";
             case NodeKind::Plain:
-                return content->hasMultiLineLambda ? "contains a multi-line lambda" : "holds several statements";
+                return contentPtr->hasMultiLineLambda ? "contains a multi-line lambda" : "holds several statements";
             default:
                 return "holds several statements";
         }

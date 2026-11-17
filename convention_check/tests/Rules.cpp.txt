@@ -97,9 +97,9 @@ int n{(int)-1};
 
 // 4.9 ownership
 Foo* p{new Foo{}};  // expect-error
-void Free(Foo* q)
+void Free(Foo* fooPtr)
 {
-    delete q;  // expect-error
+    delete fooPtr;  // expect-error
     delete[] q;  // expect-error
     new (q) Foo{};  // placement new is the engine's own storage
     q->~Foo();
@@ -131,7 +131,7 @@ void Rethrow()
 }
 
 // 4.8 west const, no top-level const pointer
-void West(const Item& item, const Item* p, std::span<const int> s, void* const* values);
+void West(const Item& item, const Item* itemPtr, std::span<const int> s, void* const* valuesPtr);
 void East(Item const& item);  // expect-error
 void EastPtr(Item const* p);  // expect-error
 void EastTemplate(std::vector<int> const& v);  // expect-error

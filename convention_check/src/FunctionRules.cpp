@@ -51,77 +51,6 @@ private:
         m_Violations.push_back(std::move(v));
     }
 
-    // The first token of the qualified name that ends at `idx` (`World::TryGet`, `Query<Ts...>::Each`).
-    std::size_t QualifiedStart(std::size_t idx) const
-    {
-        std::size_t start{idx};
-        while (start >= 2 && m_Cursor.Is(start - 1, "::"))
-        {
-            std::size_t before{start - 2};
-            if (m_Cursor.Is(before, ">"))
-            {
-                int depth{};
-                for (; before > 0; --before)
-                {
-                    if (m_Cursor.Is(before, ">"))
-                        ++depth;
-                    else if (m_Cursor.Is(before, "<") && --depth == 0)
-                        break;
-                }
-                if (before == 0)
-                    break;
-                --before;
-            }
-            if (!m_Cursor.IsName(before))
-                break;
-            start = before;
-        }
-        return start;
-    }
-
-    // Whether the name at `idx` (followed by `(`) is declared there: walking back over the return type (names,
-    // `::`, template arguments, `*`, `&`, specifiers) reaches the start of a statement. In a call something else
-    // comes first: `.`, `->`, `(`, `=`, an operator, or a keyword such as return.
-    bool IsDeclaration(std::size_t idx) const
-    {
-        const std::size_t start{QualifiedStart(idx)};
-        std::size_t j{start};
-        bool typeSeen{};
-        while (j > 0)
-        {
-            const std::size_t prev{j - 1};
-            if (m_Cursor.Is(prev, ">"))
-            {
-                int depth{};
-                std::size_t open{prev};
-                for (; open > 0; --open)
-                {
-                    if (m_Cursor.Is(open, ">"))
-                        ++depth;
-                    else if (m_Cursor.Is(open, "<") && --depth == 0)
-                        break;
-                }
-                j = open;
-                typeSeen = true;
-                continue;
-            }
-            const bool word{m_Cursor.IsIdent(prev) &&
-                            !IsWordIn(m_Code[prev].text, {"return", "co_return", "co_yield", "throw", "else", "case",
-                                                          "new", "delete", "sizeof", "alignof", "and", "or", "not"})};
-            if (word || m_Cursor.Is(prev, "::") || m_Cursor.Is(prev, "*") || m_Cursor.Is(prev, "&"))
-            {
-                typeSeen = typeSeen || word;
-                j = prev;
-                continue;
-            }
-            break;
-        }
-        const bool statementStart{j == 0 || m_Cursor.Is(j - 1, ";") || m_Cursor.Is(j - 1, "{") ||
-                                  m_Cursor.Is(j - 1, "}") || m_Cursor.Is(j - 1, ":") ||
-                                  m_Code[j - 1].kind == TokenKind::Preprocessor};
-        return typeSeen && statementStart && j < start;
-    }
-
     // The type names (patterns) a Try function may return besides a pointer: `maybe-types`, by default
     // std::optional and the smart pointers.
     std::vector<std::string> MaybeTypes() const
@@ -143,7 +72,7 @@ private:
     // name): a lookup can return nothing.
     bool ReturnsMaybeNothing(std::size_t idx) const
     {
-        const std::size_t prev{QualifiedStart(idx) - 1};
+        const std::size_t prev{QualifiedStart(m_Code, idx) - 1};
         if (m_Cursor.Is(prev, "*"))
             return true;
         if (m_Cursor.Is(prev, ">"))
@@ -194,7 +123,7 @@ private:
                                                                 : std::string{}};
         const bool isTry{HasPrefix(name, tryPrefix)};
         const bool isGet{HasPrefix(name, getPrefix)};
-        if ((!isTry && !isGet) || !IsDeclaration(idx))
+        if ((!isTry && !isGet) || !IsFunctionDeclaration(m_Code, idx))
             return;
         if (isTry && !ReturnsMaybeNothing(idx))
         {

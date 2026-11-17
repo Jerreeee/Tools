@@ -1,0 +1,81 @@
+// Fixture for convention_check --test-expect (not compiled): the name of a raw pointer ends with Ptr (CONVENTIONS
+// 2.5.3). Every line whose comment carries the expect marker must be reported, and no other line.
+
+class Holder final
+{
+public:
+    explicit Holder(World* world);  // expect-error: a constructor's parameter
+    Holder(Pool* poolPtr, int count);
+    World* World() const;  // a function that returns a pointer is not a pointer
+    void Visit(const Unit* unit, Hull& hull);  // expect-error: a parameter
+    void Visit(const Unit* unitPtr, Hull* hullPtr, int count = 0);
+    void Skip(const Unit*, int);  // an unnamed parameter has no name to check
+    bool operator()(const Unit* a, const Unit* b) const;  // expect-error: a call operator's parameters
+    bool operator==(const Holder* other) const;  // expect-error: an operator's parameter
+
+private:
+    static constexpr const Unit* NO_UNIT{};  // a constant follows the constants' naming
+    static Holder* s_Instance;  // expect-error: a static member
+    static Holder* s_FirstPtr;
+    World* m_World{};  // expect-error: a member of a class
+    World* m_WorldPtr{};
+    std::unique_ptr<World> m_Owned{};  // a smart pointer owns: no suffix
+    const char* m_Name{};  // a C string is text
+    void* m_Slots[4]{};  // an array of pointers is a collection
+    void (*m_Destroy)(void* p){};  // a function pointer is called, not dereferenced
+    Unit*& m_Ref;  // a reference to a pointer
+    int** m_Grid{};  // expect-error: a pointer to a pointer
+};
+
+struct Link
+{
+    Unit* target{};  // expect-error: a member of a struct
+    Unit* sourcePtr{};
+    Unit* next{}, *prevPtr{};  // expect-error: the first of two
+};
+
+Holder* g_Holder{};  // expect-error: a variable at namespace scope
+inline constexpr const Unit* DEFAULT_UNIT{};
+
+Holder::Holder(World* world) : m_WorldPtr{world} {}  // expect-error: a constructor defined outside its class
+
+int Count(const std::map<int, Unit*>& units, Unit* first)  // expect-error: after a comma in template arguments
+{
+    Unit* best{};  // expect-error: a local variable
+    Unit* bestPtr{};
+    const auto* found = Find(units);  // expect-error: an auto pointer
+    auto copy = found;  // auto without * says nothing: clang-tidy's readability-qualified-auto asks for auto*
+    int area{width * height};  // a product, not a declaration
+    for (Unit* u{first}; u != nullptr; u = u->next)  // expect-error: a for loop's variable
+        ++count;
+    for (const Unit* unit : units)  // expect-error: a range-based for loop's variable
+        ++count;
+    for (const Unit* unitPtr : units)
+        ++count;
+    for (const auto& [key, valuePtr] : units)
+        ++count;
+    if (Hull* hull = TryGet<Hull>(e))  // expect-error: an if condition's variable
+        ++count;
+    else if (Shield* shieldPtr = TryGet<Shield>(e))
+        ++count;
+    else if (Armour* armour{TryGet<Armour>(e)})  // expect-error: an else if condition's variable
+        ++count;
+    if (Unit* nextPtr = Next(); nextPtr != nullptr)
+        ++count;
+    if (Unit* next = Next(); next != nullptr)  // expect-error: an if's init statement
+        ++count;
+    if (width * height)  // a product
+        ++count;
+    while (Unit* step = Pop())  // expect-error: a while condition's variable
+        ++count;
+    const auto byId = [&](const Unit* a, const Unit* bPtr) { return a->id < bPtr->id; };  // expect-error: a lambda's
+    const auto each = []<class T>(T* item) { Use(item); };  // expect-error: a generic lambda's parameter
+    Call(width * height, Make(a * b));  // a call's arguments are expressions
+    return count;
+}
+
+int main(int argc, char** argv)  // the exempt type char: argv
+{
+    const char* title{"x"};
+    return 0;
+}
