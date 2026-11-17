@@ -1,0 +1,3 @@
+# No rule is turned on: convention_check reports nothing. Used with NothingOn.cpp.txt.
+paths: []
+rules: {}

@@ -1,0 +1,7 @@
+#include "game/Units.h"  // expect-error: plays game/src/ai/Planner.cpp, whose own header game/ai/Planner.h comes first
+#include "game/ai/Planner.h"
+#include "Planner.h"  // expect-error: not next to this file (Planner.h is public: "game/ai/Planner.h")
+
+namespace game
+{
+}  // namespace game

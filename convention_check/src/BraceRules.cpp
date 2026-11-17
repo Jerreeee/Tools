@@ -1,5 +1,6 @@
 #include "BraceRules.h"
 
+#include "Config.h"
 #include "Edits.h"
 #include "Statements.h"
 #include "Tokens.h"
@@ -21,8 +22,8 @@ namespace
 class BraceChecker final
 {
 public:
-    BraceChecker(const std::vector<Token>& code, const std::vector<Token>& comments)
-        : m_Code{code}, m_Comments{comments}
+    BraceChecker(const std::vector<Token>& code, const std::vector<Token>& comments, const Rules& rules)
+        : m_Code{code}, m_Comments{comments}, m_Rules{rules}
     {}
 
     std::vector<Violation> Run()
@@ -134,10 +135,14 @@ private:
         return "'" + std::string{text} + "'";
     }
 
-    void Report(std::size_t keywordIdx, const Node& body, bool addBraces, const std::string& why, int depth)
+    void Report(std::string_view rule, std::size_t keywordIdx, const Node& body, bool addBraces, const std::string& why,
+                int depth)
     {
+        if (!m_Rules.On(rule))
+            return;
         Violation v{};
         v.line = m_Code[keywordIdx].line;
+        v.rule = rule;
         v.addBraces = addBraces;
         v.keywordIdx = keywordIdx;
         v.bodyFirstIdx = body.firstIdx;
@@ -147,14 +152,19 @@ private:
         m_Violations.push_back(v);
     }
 
-    void CheckBody(std::size_t keywordIdx, const Node& body, const std::optional<std::string>& needReason,
-                   const std::string& rule, int depth)
+    void CheckBody(std::string_view rule, std::size_t keywordIdx, const Node& body,
+                   const std::optional<std::string>& needReason, int depth)
     {
         const bool hasBraces{body.kind == NodeKind::Block};
-        if (needReason && !hasBraces)
-            Report(keywordIdx, body, true, *needReason + " (CONVENTIONS " + rule + ")", depth);
+        if (m_Rules.Text(rule, "style", "as-needed") == "always")
+        {
+            if (!hasBraces)
+                Report(rule, keywordIdx, body, true, "every body has braces", depth);
+        }
+        else if (needReason && !hasBraces)
+            Report(rule, keywordIdx, body, true, *needReason, depth);
         else if (!needReason && hasBraces)
-            Report(keywordIdx, body, false, "its body is one statement (CONVENTIONS " + rule + ")", depth);
+            Report(rule, keywordIdx, body, false, "its body is one statement", depth);
         Check(body, depth + 1);
     }
 
@@ -164,21 +174,20 @@ private:
         {
             case NodeKind::If:
                 for (std::size_t i{}; i < node.children.size(); ++i)
-                    CheckBody(node.keywordIdxs[i], node.children[i], IfReason(Content(node.children[i])),
-                              "3.1.2 rule 1", depth);
+                    CheckBody("braces.if", node.keywordIdxs[i], node.children[i], IfReason(Content(node.children[i])),
+                              depth);
                 break;
             case NodeKind::Loop:
             {
                 const Node& body{node.children.front()};
-                const std::optional<std::string> reason{LoopReason(Content(body))};
-                CheckBody(node.keywordIdxs.front(), body, reason, reason ? "3.1.2 rules 2 and 3" : "3.1", depth);
+                CheckBody("braces.loop", node.keywordIdxs.front(), body, LoopReason(Content(body)), depth);
                 break;
             }
             case NodeKind::Do:
             {
                 const Node& body{node.children.front()};
                 if (body.kind != NodeKind::Block)
-                    Report(node.keywordIdxs.front(), body, true, "a do loop always has braces", depth);
+                    Report("braces.do", node.keywordIdxs.front(), body, true, "a do loop always has braces", depth);
                 Check(body, depth + 1);
                 break;
             }
@@ -195,6 +204,7 @@ private:
 
     const std::vector<Token>& m_Code;
     const std::vector<Token>& m_Comments;
+    const Rules& m_Rules;
     std::vector<Violation> m_Violations{};
 };
 
@@ -208,14 +218,15 @@ Edit RemoveBrace(std::string_view src, std::size_t offset)
     return {offset, 1, "", 0};
 }
 
-void AddBraces(std::string_view src, const std::vector<Token>& code, const Violation& v, std::vector<Edit>& edits)
+void AddBraces(std::string_view src, const std::vector<Token>& code, const Violation& v, std::string_view inner,
+               std::vector<Edit>& edits)
 {
     const std::string indent{IndentOf(src, code[v.keywordIdx].offset)};
     const Token& first{code[v.bodyFirstIdx]};
     if (first.line > code[v.keywordIdx].line)
         edits.push_back({LineStart(src, first.offset), 0, indent + "{\n", v.depth});
     else
-        edits.push_back({first.offset, 0, "\n" + indent + "{\n" + indent + "    ", v.depth});
+        edits.push_back({first.offset, 0, "\n" + indent + "{\n" + indent + std::string{inner}, v.depth});
 
     const Token& last{code[v.bodyLastIdx]};
     const std::size_t lastEnd{last.offset + last.text.size()};
@@ -228,19 +239,20 @@ void AddBraces(std::string_view src, const std::vector<Token>& code, const Viola
 
 }  // namespace
 
-std::vector<Violation> CheckBraces(const std::vector<Token>& code, const std::vector<Token>& comments)
+std::vector<Violation> CheckBraces(const std::vector<Token>& code, const std::vector<Token>& comments,
+                                   const Rules& rules)
 {
-    return BraceChecker{code, comments}.Run();
+    return BraceChecker{code, comments, rules}.Run();
 }
 
 // Removals first, then additions, each in its own pass on a fresh parse, so their edits never touch the same
 // lines. Returns the fixed text and the brace violations left (normally none).
-std::string FixBraces(std::string src, std::vector<Violation>& remaining)
+std::string FixBraces(std::string src, const Rules& rules, std::string_view indent, std::vector<Violation>& remaining)
 {
     for (int pass{}; pass < 4; ++pass)
     {
         const SplitTokens tokens{Split(Tokenize(src))};
-        remaining = CheckBraces(tokens.code, tokens.comments);
+        remaining = CheckBraces(tokens.code, tokens.comments, rules);
         if (remaining.empty())
             break;
         const bool removing{
@@ -254,7 +266,7 @@ std::string FixBraces(std::string src, std::vector<Violation>& remaining)
                 edits.push_back(RemoveBrace(src, tokens.code[v.bodyLastIdx].offset));
             }
             else if (!removing)
-                AddBraces(src, tokens.code, v, edits);
+                AddBraces(src, tokens.code, v, indent, edits);
         }
         src = ApplyEdits(src, std::move(edits));
     }

@@ -1,6 +1,9 @@
 #include "TokenRules.h"
 
+#include "Config.h"
 #include "Edits.h"
+#include "Patterns.h"
+#include "Structure.h"
 #include "Tokens.h"
 #include "Violation.h"
 
@@ -19,13 +22,13 @@ namespace
 
 bool IsDigitText(std::string_view text) { return !text.empty() && IsDigit(text.front()); }
 
-// The rules that are decided by token patterns. Each one is exact on the project's code: a rule that needs
-// judgement or type information is left to review.
+// The rules that are decided by token patterns. Each one is exact: a rule that needs judgement or type
+// information is left to review.
 class TokenRuleChecker final
 {
 public:
-    TokenRuleChecker(const std::vector<Token>& code, const std::vector<Token>& comments, Area area)
-        : m_Code{code}, m_Comments{comments}, m_Area{area}
+    TokenRuleChecker(const std::vector<Token>& code, const std::vector<Token>& comments, const Rules& rules)
+        : m_Code{code}, m_Comments{comments}, m_Rules{rules}
     {}
 
     std::vector<Violation> Run()
@@ -67,10 +70,13 @@ private:
     // The token before `idx`, or a token that matches nothing.
     std::size_t Prev(std::size_t idx) const { return idx == 0 ? m_Code.size() : idx - 1; }
 
-    void Report(int line, const std::string& message, std::vector<Edit> edits = {})
+    void Report(std::string_view rule, int line, const std::string& message, std::vector<Edit> edits = {})
     {
+        if (!m_Rules.On(rule))
+            return;
         Violation v{};
         v.line = line;
+        v.rule = rule;
         v.message = message;
         v.edits = std::move(edits);
         m_Violations.push_back(v);
@@ -140,7 +146,7 @@ private:
         return names;
     }
 
-    // 6 and 2.8: macros, conditional compilation, OS headers and pragmas.
+    // Macros, conditional compilation, OS headers and pragmas.
     void CheckPreprocessor(const Token& t)
     {
         const std::size_t comment{t.text.find("//")};
@@ -151,29 +157,17 @@ private:
         if (words.empty())
             return;
         const std::string& directive{words.front()};
-        const bool tests{m_Area == Area::Tests};
         if ((directive == "define" || directive == "undef") && words.size() > 1)
         {
             const std::string& name{words[1]};
-            if (name == "NDEBUG")  // macro names are checked by clang-tidy (2.8)
-                Report(t.line,
-                       "#" + directive + " NDEBUG: the build type sets NDEBUG, never a source file (CONVENTIONS 6)");
+            if (name == "NDEBUG")
+                Report("preprocessor.no-define-ndebug", t.line,
+                       "#" + directive + " NDEBUG: the build type sets NDEBUG, never a source file");
         }
-        else if (!tests && (directive == "if" || directive == "ifdef" || directive == "ifndef" || directive == "elif" ||
-                            directive == "elifdef" || directive == "elifndef"))
-        {
-            for (std::size_t i{1}; i < words.size(); ++i)
-            {
-                const std::string& name{words[i]};
-                if (name != "defined" && name != "NDEBUG" && !name.starts_with("ECS_") && !IsDigitText(name))
-                {
-                    Report(t.line, "#" + directive + " tests " + name +
-                                       ": only NDEBUG and the project's ECS_ switches may switch code (CONVENTIONS 6)");
-                    break;
-                }
-            }
-        }
-        else if (!tests && directive == "include")
+        else if (directive == "if" || directive == "ifdef" || directive == "ifndef" || directive == "elif" ||
+                 directive == "elifdef" || directive == "elifndef")
+            CheckCondition(t, directive, words);
+        else if (directive == "include")
         {
             const std::size_t open{line.find('<')};
             const std::size_t close{line.find('>', open == std::string::npos ? 0 : open)};
@@ -184,17 +178,43 @@ private:
                                                            "fcntl.h",     "io.h",        "direct.h",    "intrin.h",
                                                            "x86intrin.h", "immintrin.h", "emmintrin.h", "arm_neon.h"};
             const bool os{header.starts_with("sys/") ||
-                          std::find(std::begin(OS_HEADERS), std::end(OS_HEADERS), header) != std::end(OS_HEADERS)};
+                          std::find(std::begin(OS_HEADERS), std::end(OS_HEADERS), header) != std::end(OS_HEADERS) ||
+                          MatchesAny(m_Rules.List("portability.os-headers", "also"), header)};
             if (os)
-                Report(t.line,
-                       "#include <" + header + ">: standard C++ only, no OS headers or intrinsics (CONVENTIONS 6)");
+                Report("portability.os-headers", t.line,
+                       "#include <" + header + ">: standard C++ only, no OS headers or intrinsics");
         }
-        else if (!tests && directive == "pragma" && (words.size() < 2 || words[1] != "once"))
-            Report(t.line,
-                   "#pragma other than once: compiler-specific settings belong in CMakeLists.txt (CONVENTIONS 6)");
+        else if (directive == "pragma" && (words.size() < 2 || words[1] != "once"))
+            Report("preprocessor.pragma-once-only", t.line,
+                   "#pragma other than once: compiler-specific settings belong in the build files");
     }
 
-    // 4.4: a literal with a point has a digit on both sides of it.
+    // `#if` and friends test only the allowed macros (patterns: "NDEBUG", "ECS_*").
+    void CheckCondition(const Token& t, const std::string& directive, const std::vector<std::string>& words)
+    {
+        if (!m_Rules.On("preprocessor.conditions"))
+            return;
+        const std::vector<std::string> allowed{m_Rules.List("preprocessor.conditions", "allowed")};
+        for (std::size_t i{1}; i < words.size(); ++i)
+        {
+            const std::string& name{words[i]};
+            const bool ok{name == "defined" || IsDigitText(name) ||
+                          std::any_of(allowed.begin(), allowed.end(),
+                                      [&](const std::string& pattern) { return MatchesGlob(pattern, name); })};
+            if (!ok)
+            {
+                std::string list{};
+                for (const std::string& pattern : allowed)
+                    list += (list.empty() ? "" : ", ") + pattern;
+                Report("preprocessor.conditions", t.line,
+                       "#" + directive + " tests " + name + ": only " + (list.empty() ? "nothing" : list) +
+                           " may switch code");
+                return;
+            }
+        }
+    }
+
+    // A literal with a point has a digit on both sides of it.
     void CheckNumber(const Token& t)
     {
         const std::string_view text{t.text};
@@ -204,8 +224,8 @@ private:
         if (point == std::string_view::npos)
             return;
         if (point == 0 || point + 1 >= text.size() || !IsDigit(text[point + 1]))
-            Report(t.line, "literal " + std::string{text} +
-                               ": write a digit on both sides of the point (1.0f, 0.5f, 1.0) (CONVENTIONS 4.4)");
+            Report("literals.digit-around-point", t.line,
+                   "literal " + std::string{text} + ": write a digit on both sides of the point (1.0f, 0.5f, 1.0)");
     }
 
     void CheckIdentifier(std::size_t i)
@@ -215,7 +235,7 @@ private:
         if (word == "enum")
         {
             if (!Is(i + 1, "class") && !Is(i + 1, "struct") && !Is(Prev(i), "using"))
-                Report(t.line, "plain enum: use enum class (CONVENTIONS 2.6)");
+                Report("enums.enum-class", t.line, "plain enum: use enum class");
             CheckTypeDefinition(i);
         }
         else if (word == "struct" || word == "class" || word == "union")
@@ -226,23 +246,28 @@ private:
         else if (word == "new")
         {
             if (!Is(Prev(i), "operator") && !Is(i + 1, "("))
-                Report(t.line, "naked new: hold by value or use std::make_unique (CONVENTIONS 4.9)");
+                Report("memory.no-naked-new", t.line, "naked new: hold by value or use std::make_unique");
         }
         else if (word == "delete")
         {
             if (!Is(Prev(i), "=") && !Is(Prev(i), "operator"))
-                Report(t.line, "naked delete: let an owner (a value, std::unique_ptr) free it (CONVENTIONS 4.9)");
+                Report("memory.no-naked-delete", t.line,
+                       "naked delete: let an owner (a value, std::unique_ptr) free it");
         }
         else if (word == "throw")
         {
-            if (m_Area == Area::Engine && !Is(i + 1, ";"))
-                Report(t.line, "throw in the engine: report mistakes with ecs::Fatal, recoverable cases with a return "
-                               "value (CONVENTIONS 4.7)");
+            if (!Is(i + 1, ";"))
+                Report("errors.no-throw", t.line,
+                       "throw: " + m_Rules.Text("errors.no-throw", "instead", "report errors without exceptions"));
         }
+        else if (word == "const" && m_Rules.Text("const.side", "side", "west") == "east")
+            CheckWestConst(i);
         else if (word == "const")
             CheckEastConst(i);
-        else if (m_Area != Area::Tests && (IsPlatformMacro(word) || word == "asm" || word == "__asm__"))
-            Report(t.line, std::string{word} + ": no compiler- or platform-specific macros or asm (CONVENTIONS 6)");
+        else if (IsPlatformMacro(word) || word == "asm" || word == "__asm__" ||
+                 MatchesAny(m_Rules.List("portability.platform-macros", "also"), word))
+            Report("portability.platform-macros", t.line,
+                   std::string{word} + ": no compiler- or platform-specific macros or asm");
     }
 
     // Whether the `>` at `idx` closes a `template <...>` parameter list.
@@ -261,7 +286,7 @@ private:
         return false;
     }
 
-    // 4.8: west const (`const T&`, not `T const&`).
+    // West const (`const T&`, not `T const&`).
     void CheckEastConst(std::size_t i)
     {
         const std::size_t prev{Prev(i)};
@@ -296,9 +321,63 @@ private:
         const Token& constToken{m_Code[i]};
         const Token& last{m_Code[prev]};
         const std::size_t lastEnd{last.offset + last.text.size()};
-        Report(constToken.line, "east const: write const before the type (const T&) (CONVENTIONS 4.8)",
+        Report("const.side", constToken.line, "east const: write const before the type (const T&)",
                {{m_Code[typeStart].offset, 0, "const ", 0},
                 {lastEnd, constToken.offset + constToken.text.size() - lastEnd, "", 0}});
+    }
+
+    // The index after the type that starts at `idx` (names, `::`, template arguments, and several builtin words
+    // such as `unsigned int`), or `idx` when no type starts there.
+    std::size_t SkipType(std::size_t idx) const
+    {
+        std::size_t j{idx};
+        if (Is(j, "::"))
+            ++j;
+        while (IsIdent(j) && !IsSpecifier(m_Code[j].text))
+        {
+            ++j;
+            if (Is(j, "<"))
+            {
+                int depth{};
+                for (; j < m_Code.size(); ++j)
+                {
+                    if (Is(j, "<"))
+                        ++depth;
+                    else if (Is(j, ">") && --depth == 0)
+                        break;
+                }
+                ++j;
+            }
+            if (Is(j, "::"))
+                ++j;
+            else if (!IsIdent(j) || !IsBuiltinWord(m_Code[j - 1].text) || !IsBuiltinWord(m_Code[j].text))
+                break;
+        }
+        return j;
+    }
+
+    // East const (`T const&`, not `const T&`): a const in front of a type that is followed by a declarator.
+    void CheckWestConst(std::size_t i)
+    {
+        const std::size_t prev{Prev(i)};
+        const bool afterType{(IsIdent(prev) && !IsSpecifier(m_Code[prev].text)) ||
+                             (Is(prev, ">") && !ClosesTemplateHead(prev))};
+        const std::size_t typeEnd{SkipType(i + 1)};
+        const bool declarator{Is(typeEnd, "&") || Is(typeEnd, "*") || IsIdent(typeEnd) || Is(typeEnd, ">") ||
+                              Is(typeEnd, ",") || Is(typeEnd, ")")};
+        if (afterType || typeEnd == i + 1 || !declarator)
+            return;
+        const Token& constToken{m_Code[i]};
+        const Token& last{m_Code[typeEnd - 1]};
+        Report("const.side", constToken.line, "west const: write const after the type (T const&)",
+               {{constToken.offset, m_Code[i + 1].offset - constToken.offset, "", 0},
+                {last.offset + last.text.size(), 0, " const", 0}});
+    }
+
+    static bool MatchesAny(const std::vector<std::string>& patterns, std::string_view text)
+    {
+        return std::any_of(patterns.begin(), patterns.end(),
+                           [&](const std::string& pattern) { return MatchesGlob(pattern, text); });
     }
 
     void CheckPunct(std::size_t i)
@@ -306,13 +385,10 @@ private:
         const Token& t{m_Code[i]};
         if (t.text == "[")
         {
-            // 4.5: the only attribute is [[noreturn]].
-            if (Is(i + 1, "[") && !Is(Prev(i), "[") && IsIdent(i + 2) && m_Code[i + 2].text != "noreturn")
-                Report(t.line, "attribute [[" + std::string{m_Code[i + 2].text} +
-                                   "]]: the only attribute is [[noreturn]] (CONVENTIONS 4.5)");
-            // 4.11: no [=].
+            if (Is(i + 1, "[") && !Is(Prev(i), "[") && IsIdent(i + 2))
+                CheckAttributes(i + 2);
             if (Is(i + 1, "=") && (Is(i + 2, "]") || Is(i + 2, ",")))
-                Report(t.line, "[=] capture: capture with [&] or list the captures (CONVENTIONS 4.11)");
+                Report("lambdas.no-copy-capture-default", t.line, "[=] capture: capture with [&] or list the captures");
         }
         else if (t.text == "(")
         {
@@ -320,10 +396,45 @@ private:
             CheckVoidName(i);
         }
         else if (t.text == "*" && Is(i + 1, "const") && IsIdent(i + 2) && !IsSpecifier(m_Code[i + 2].text))
-            Report(t.line, "T* const: a top-level const pointer is not used (CONVENTIONS 4.8)");
+            Report("const.no-top-level-pointer", t.line, "T* const: a top-level const pointer is not used");
     }
 
-    // 4.6: `(void)name;` or `static_cast<void>(name);` as a statement only "uses" a name to silence a warning.
+    // Only the allowed attributes (patterns: "noreturn", "gnu::*"): every one in `[[a, b(x), ns::c]]`, from `idx`
+    // (the first token after `[[`) to the closing `]]`.
+    void CheckAttributes(std::size_t idx)
+    {
+        const std::vector<std::string> allowed{m_Rules.List("attributes.allowed", "allowed")};
+        std::string list{};
+        for (const std::string& a : allowed)
+            list += (list.empty() ? "[[" : ", [[") + a + "]]";
+        std::size_t j{idx};
+        if (Is(j, "using") && IsIdent(j + 1) && Is(j + 2, ":"))
+            j += 3;  // [[using gnu: ...]]
+        while (IsIdent(j))
+        {
+            std::string name{m_Code[j].text};
+            for (++j; Is(j, "::") && IsIdent(j + 1); j += 2)
+                name += "::" + std::string{m_Code[j + 1].text};
+            if (!MatchesAny(allowed, name))
+                Report(
+                    "attributes.allowed", m_Code[idx].line,
+                    "attribute [[" + name + "]]: " +
+                        (list.empty() ? std::string{"no attributes are used"} : "the allowed attributes are " + list));
+            int depth{};
+            for (; j < m_Code.size() && (depth > 0 || (!Is(j, ",") && !Is(j, "]"))); ++j)
+            {
+                if (Is(j, "("))
+                    ++depth;
+                else if (Is(j, ")"))
+                    --depth;
+            }
+            if (!Is(j, ","))
+                return;
+            ++j;
+        }
+    }
+
+    // `(void)name;` or `static_cast<void>(name);` as a statement only "uses" a name to silence a warning.
     // A discarded call, `(void)Register();`, is not this.
     void CheckVoidName(std::size_t i)
     {
@@ -350,11 +461,11 @@ private:
         if (start != i && Is(j, ")"))
             ++j;
         if (Is(j, ";"))
-            Report(m_Code[i].line, "a name used only to silence a warning: leave the parameter unnamed or drop the "
-                                   "variable (CONVENTIONS 4.6)");
+            Report("names.no-void-cast", m_Code[i].line,
+                   "a name used only to silence a warning: leave the parameter unnamed or drop the variable");
     }
 
-    // 4.4: `(float)x` and friends. Only arithmetic types are recognised, so every hit is a cast.
+    // `(float)x` and friends. Only arithmetic types are recognised, so every hit is a cast.
     void CheckCStyleCast(std::size_t i)
     {
         const std::size_t prev{Prev(i)};
@@ -389,11 +500,11 @@ private:
             (m_Code[next].kind == TokenKind::Number || m_Code[next].kind == TokenKind::Literal || Is(next, "(") ||
              (IsIdent(next) && !IsSpecifier(m_Code[next].text) && !Is(next, "const") && !Is(next, "mutable")))};
         if (operand)
-            Report(m_Code[i].line, "C-style cast: write float(x) between arithmetic types, a named cast otherwise "
-                                   "(CONVENTIONS 4.4)");
+            Report("casts.no-c-style", m_Code[i].line,
+                   "C-style cast: write float(x) between arithmetic types, a named cast otherwise");
     }
 
-    // 3.4: a type is never written on one line. 2.3.1: a struct has no private or protected members.
+    // A type is never written on one line; a struct has no private or protected members.
     void CheckTypeDefinition(std::size_t i)
     {
         const bool isStruct{m_Code[i].text == "struct" && !Is(Prev(i), "enum")};
@@ -426,16 +537,17 @@ private:
                     break;
             }
             else if (isStruct && depth == 1 && (Is(j, "private") || Is(j, "protected")) && Is(j + 1, ":"))
-                Report(m_Code[j].line, "struct with " + std::string{m_Code[j].text} +
-                                           " members: a struct is plain data; make it a class (CONVENTIONS 2.3.1)");
+                Report("structs.plain-data", m_Code[j].line,
+                       "struct with " + std::string{m_Code[j].text} +
+                           " members: a struct is plain data; make it a class");
         }
         if (j < m_Code.size() && m_Code[j].line == m_Code[open].line)
-            Report(m_Code[i].line, "type on one line: put the braces and every member on their own lines "
-                                   "(CONVENTIONS 3.4)");
+            Report("types.not-on-one-line", m_Code[i].line,
+                   "type on one line: put the braces and every member on their own lines");
     }
 
-    // 3.7: no brief tag (the first sentence is the brief), Doxygen commands with @, no references to documents.
-    // 3.7: no comments that steer a tool; the tools are configured in their own files. clang-format obeys only a
+    // No brief tag (the first sentence is the brief), Doxygen commands with @, no references to documents.
+    // No comments that steer a tool; the tools are configured in their own files. clang-format obeys only a
     // comment that is exactly "clang-format off" / "on" (or followed by ':'), so prose about it is fine.
     void CheckToolHint(std::string_view comment, int line)
     {
@@ -454,35 +566,60 @@ private:
         if (hint.empty() && comment.find("IWYU pragma") != std::string_view::npos)
             hint = "IWYU pragma";
         if (!hint.empty())
-            Report(line, std::string{hint} +
-                             ": no comments that steer a tool; configure the tool in its own file (CONVENTIONS 3.7)");
+            Report("comments.no-tool-hints", line,
+                   std::string{hint} + ": no comments that steer a tool; configure the tool in its own file");
     }
 
     void CheckComment(const Token& c)
     {
         const std::string_view text{c.text};
         CheckToolHint(text, c.line);
-        if (text.find("@brief") != std::string_view::npos)
-            Report(c.line, "@brief: the first sentence is the brief (CONVENTIONS 3.7)");
+        if (HasCommand(text, '@', "brief") || HasCommand(text, '\\', "brief"))
+            Report("comments.no-brief", c.line, "brief tag: the first sentence is the brief");
         if (text.starts_with("///") || text.starts_with("/**"))
         {
-            static constexpr std::string_view COMMANDS[]{"\\brief", "\\param", "\\tparam", "\\return", "\\returns",
-                                                         "\\pre",   "\\post",  "\\note",   "\\see",    "\\throws"};
+            // comments.doxygen-style: `at` reports \param, `backslash` reports @param.
+            const bool at{m_Rules.Text("comments.doxygen-style", "style", "at") == "at"};
+            const char wrong{at ? '\\' : '@'};
+            static constexpr std::string_view COMMANDS[]{"brief", "param", "tparam", "return", "returns",
+                                                         "pre",   "post",  "note",   "see",    "throws"};
             for (const std::string_view command : COMMANDS)
             {
-                const std::size_t at{text.find(command)};
-                if (at != std::string_view::npos &&
-                    (at + command.size() >= text.size() || !IsIdentChar(text[at + command.size()])))
+                if (HasCommand(text, wrong, command))
                 {
-                    Report(c.line, std::string{command} + ": Doxygen commands use @ (CONVENTIONS 3.7)");
+                    Report("comments.doxygen-style", c.line,
+                           wrong + std::string{command} + ": Doxygen commands use " + (at ? "@" : "a backslash"));
                     break;
                 }
             }
         }
-        const bool docPath{text.find("docs/") != std::string_view::npos ||
-                           text.find("CONVENTIONS.md") != std::string_view::npos};
-        if (docPath || RefersToNumbered(text, "IMPROVEMENTS") || RefersToNumbered(text, "spec"))
-            Report(c.line, "comment refers to a document: write the reason itself (CONVENTIONS 3.7)");
+        if (RefersToDocument(text))
+            Report("comments.no-document-references", c.line, "comment refers to a document: write the reason itself");
+    }
+
+    // Whether `text` holds the Doxygen command `command` written with `lead` ('@' or '\\'), as a whole word.
+    static bool HasCommand(std::string_view text, char lead, std::string_view command)
+    {
+        const std::string spelled{lead + std::string{command}};
+        for (std::size_t at{text.find(spelled)}; at != std::string_view::npos; at = text.find(spelled, at + 1))
+            if (at + spelled.size() >= text.size() || !IsIdentChar(text[at + spelled.size()]))
+                return true;
+        return false;
+    }
+
+    // One of the configured texts that name a document, or a configured word followed by a number.
+    bool RefersToDocument(std::string_view text) const
+    {
+        const std::string_view id{"comments.no-document-references"};
+        if (!m_Rules.On(id))
+            return false;
+        for (const std::string& path : m_Rules.List(id, "paths"))
+            if (text.find(path) != std::string_view::npos)
+                return true;
+        for (const std::string& word : m_Rules.List(id, "numbered"))
+            if (RefersToNumbered(text, word))
+                return true;
+        return false;
     }
 
     // `word` followed by a space and a number: a section or item of a document.
@@ -500,15 +637,16 @@ private:
 
     const std::vector<Token>& m_Code;
     const std::vector<Token>& m_Comments;
-    Area m_Area{};
+    const Rules& m_Rules;
     std::vector<Violation> m_Violations{};
 };
 
 }  // namespace
 
-std::vector<Violation> CheckTokenRules(const std::vector<Token>& code, const std::vector<Token>& comments, Area area)
+std::vector<Violation> CheckTokenRules(const std::vector<Token>& code, const std::vector<Token>& comments,
+                                       const Rules& rules)
 {
-    return TokenRuleChecker{code, comments, area}.Run();
+    return TokenRuleChecker{code, comments, rules}.Run();
 }
 
 }  // namespace convention_check

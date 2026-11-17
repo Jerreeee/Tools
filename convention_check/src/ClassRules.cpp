@@ -1,10 +1,12 @@
 #include "ClassRules.h"
 
+#include "Config.h"
 #include "Structure.h"
 #include "Tokens.h"
 #include "TypeFacts.h"
 #include "Violation.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <string>
 #include <string_view>
@@ -16,10 +18,10 @@ namespace convention_check
 namespace
 {
 
-// The groups of members. 3.2 orders them in a section of a class; a struct has its data before its functions.
+// The groups of members, in the names of classes.member-order.
 enum class MemberKind
 {
-    Metadata,  // ECS_NAME, ECS_TRAITS: always first (3.4)
+    First,  // a constant named in `first`: always leads
     Type,
     Constant,
     Constructor,  // also the destructor and assignment operators
@@ -28,12 +30,16 @@ enum class MemberKind
     Other,  // friend, static_assert: no place in the order
 };
 
+constexpr std::pair<std::string_view, MemberKind> GROUPS[]{{"types", MemberKind::Type},
+                                                           {"constants", MemberKind::Constant},
+                                                           {"constructors", MemberKind::Constructor},
+                                                           {"methods", MemberKind::Method},
+                                                           {"data", MemberKind::Data}};
+
 std::string_view Describe(MemberKind kind)
 {
     switch (kind)
     {
-        case MemberKind::Metadata:
-            return "ECS_NAME / ECS_TRAITS";
         case MemberKind::Type:
             return "type";
         case MemberKind::Constant:
@@ -49,34 +55,17 @@ std::string_view Describe(MemberKind kind)
     }
 }
 
-// The place of a group in a section: a class has types, constants, constructors, methods, data members (3.2); a
-// struct, a data container (2.3.1), has types, constants, data members, constructors, functions.
-int Rank(MemberKind kind, bool isStruct)
-{
-    switch (kind)
-    {
-        case MemberKind::Metadata:
-            return 0;
-        case MemberKind::Type:
-            return 1;
-        case MemberKind::Constant:
-            return 2;
-        case MemberKind::Constructor:
-            return isStruct ? 4 : 3;
-        case MemberKind::Method:
-            return isStruct ? 5 : 4;
-        case MemberKind::Data:
-            return isStruct ? 3 : 5;
-        default:
-            return 0;
-    }
-}
-
 class ClassChecker final
 {
 public:
-    ClassChecker(const std::vector<Token>& code, const TypeFacts& facts)
-        : m_Code{code}, m_Facts{facts}, m_Cursor{code, code.size()}
+    ClassChecker(const std::vector<Token>& code, const TypeFacts& facts, const Rules& rules)
+        : m_Code{code},
+          m_Facts{facts},
+          m_Rules{rules},
+          m_Cursor{code, code.size()},
+          m_First{rules.List("classes.member-order", "first")},
+          m_ClassOrder{rules.List("classes.member-order", "class")},
+          m_StructOrder{rules.List("classes.member-order", "struct")}
     {}
 
     std::vector<Violation> Run()
@@ -92,18 +81,26 @@ public:
     }
 
 private:
-    void Report(std::size_t idx, std::string message)
+    void Report(std::string_view rule, std::size_t idx, std::string message)
     {
+        if (!m_Rules.On(rule))
+            return;
         Violation v{};
         v.line = m_Code[idx].line;
+        v.rule = rule;
         v.message = std::move(message);
         m_Violations.push_back(std::move(v));
     }
 
-    // 4.10: a class that nothing derives from and that has no virtual functions is final.
+    // A type that nothing derives from and that has no virtual functions is final, for the `keywords` (by default
+    // class).
     void CheckFinal(const TypeBody& type)
     {
-        if (m_Code[type.keywordIdx].text != "class" || type.nameIdx == type.open)
+        std::vector<std::string> keywords{m_Rules.List("classes.final", "keywords")};
+        if (keywords.empty())
+            keywords = {"class"};
+        const std::string_view keyword{m_Code[type.keywordIdx].text};
+        if (std::find(keywords.begin(), keywords.end(), keyword) == keywords.end() || type.nameIdx == type.open)
             return;
         for (std::size_t j{type.nameIdx}; j < type.open; ++j)
             if (m_Cursor.Is(j, "final"))
@@ -120,9 +117,40 @@ private:
         }
         const std::string_view name{m_Code[type.nameIdx].text};
         if (!m_Facts.IsBaseClass(name))
-            Report(type.keywordIdx, "class " + std::string{name} +
-                                        " is not a base class (nothing derives from it, no virtual functions): "
-                                        "mark it final (CONVENTIONS 4.10)");
+            Report("classes.final", type.keywordIdx,
+                   std::string{keyword} + " " + std::string{name} +
+                       " is not a base class (nothing derives from it, no virtual functions): mark it final");
+    }
+
+    // The place of a group in a section: 0 for `first`, then its position in the configured order.
+    int Rank(MemberKind kind, bool isStruct) const
+    {
+        if (kind == MemberKind::First)
+            return 0;
+        const std::vector<std::string>& order{isStruct ? m_StructOrder : m_ClassOrder};
+        for (std::size_t i{}; i < order.size(); ++i)
+            for (const auto& [name, group] : GROUPS)
+                if (order[i] == name && group == kind)
+                    return int(i) + 1;
+        return 0;
+    }
+
+    std::string DescribeFirst() const
+    {
+        std::string out{};
+        for (const std::string& name : m_First)
+            out += (out.empty() ? "" : " / ") + name;
+        return out;
+    }
+
+    // "a struct has ECS_NAME / ECS_TRAITS, types, constants, data members, constructors, methods"
+    std::string DescribeOrder(bool isStruct) const
+    {
+        std::string out{m_First.empty() ? "" : DescribeFirst() + ", "};
+        const std::vector<std::string>& order{isStruct ? m_StructOrder : m_ClassOrder};
+        for (std::size_t i{}; i < order.size(); ++i)
+            out += (i == 0 ? "" : ", ") + (order[i] == "data" ? std::string{"data members"} : order[i]);
+        return (isStruct ? "a struct has " : "in a section of a class, ") + out;
     }
 
     MemberKind Classify(const Member& member, std::string_view className) const
@@ -170,8 +198,8 @@ private:
         if (isStatic && isConst)
         {
             for (std::size_t j{i}; j <= member.last; ++j)
-                if (m_Cursor.Is(j, "ECS_NAME") || m_Cursor.Is(j, "ECS_TRAITS"))
-                    return MemberKind::Metadata;
+                if (m_Cursor.IsIdent(j) && std::find(m_First.begin(), m_First.end(), m_Code[j].text) != m_First.end())
+                    return MemberKind::First;
             return MemberKind::Constant;
         }
         return MemberKind::Data;
@@ -206,14 +234,14 @@ private:
                m_Cursor.Is(idx + 1, ":");
     }
 
-    // 3.2: public first; then the order of Rank in every section.
+    // Public first (classes.public-first); then the configured order in every section (classes.member-order).
     void CheckOrder(const TypeBody& type)
     {
         const std::string_view className{type.nameIdx == type.open ? std::string_view{} : m_Code[type.nameIdx].text};
         const bool isStruct{m_Code[type.keywordIdx].text != "class"};
         bool inPublic{isStruct};
         bool nonPublicHasMembers{};
-        MemberKind highest{MemberKind::Metadata};
+        MemberKind highest{MemberKind::First};
         std::vector<std::string_view> constants{};  // names of the constants so far
         std::size_t scanFrom{type.open + 1};
         for (const Member& member : SplitMembers(m_Code, type.open + 1, type.close))
@@ -223,9 +251,11 @@ private:
                 if (!IsLabel(j))
                     continue;
                 inPublic = m_Cursor.Is(j, "public");
-                highest = MemberKind::Metadata;
+                highest = MemberKind::First;
                 if (inPublic && nonPublicHasMembers)
-                    Report(j, "public section after a protected or private one: public comes first (CONVENTIONS 3.2)");
+                    Report("classes.public-first", j,
+                           "public section after a protected or private one: public comes "
+                           "first");
             }
             // Past the member, and past its body: labels inside a nested type belong to that type.
             scanFrom = member.hasBody ? m_Cursor.SkipBalanced(member.last).value_or(type.close) : member.last + 1;
@@ -233,18 +263,16 @@ private:
             if (kind == MemberKind::Other)
                 continue;
             nonPublicHasMembers = nonPublicHasMembers || !inPublic;
-            if (kind == MemberKind::Constant || kind == MemberKind::Metadata)
+            if (kind == MemberKind::Constant || kind == MemberKind::First)
                 constants.push_back(ConstantName(member));
             // A type that uses one of the class's constants comes after it (`using Record = R<CHUNK_SIZE>;`).
             if (kind == MemberKind::Type && UsesAny(member, constants))
                 continue;
             if (Rank(kind, isStruct) < Rank(highest, isStruct))
-                Report(member.first,
-                       std::string{Describe(kind)} + " after a " + std::string{Describe(highest)} +
-                           (isStruct ? ": a struct has ECS_NAME / ECS_TRAITS, types, constants, data members, "
-                                       "constructors, functions (CONVENTIONS 3.2)"
-                                     : ": in a section of a class, types, constants, constructors, methods, data "
-                                       "members (CONVENTIONS 3.2)"));
+                Report("classes.member-order", member.first,
+                       std::string{kind == MemberKind::First ? DescribeFirst() : Describe(kind)} + " after a " +
+                           std::string{highest == MemberKind::First ? DescribeFirst() : Describe(highest)} + ": " +
+                           DescribeOrder(isStruct));
             else
                 highest = kind;
         }
@@ -252,15 +280,19 @@ private:
 
     const std::vector<Token>& m_Code;
     const TypeFacts& m_Facts;
+    const Rules& m_Rules;
     Cursor m_Cursor;
+    std::vector<std::string> m_First{};
+    std::vector<std::string> m_ClassOrder{};
+    std::vector<std::string> m_StructOrder{};
     std::vector<Violation> m_Violations{};
 };
 
 }  // namespace
 
-std::vector<Violation> CheckClasses(const std::vector<Token>& code, const TypeFacts& facts)
+std::vector<Violation> CheckClasses(const std::vector<Token>& code, const TypeFacts& facts, const Rules& rules)
 {
-    return ClassChecker{code, facts}.Run();
+    return ClassChecker{code, facts, rules}.Run();
 }
 
 }  // namespace convention_check

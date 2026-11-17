@@ -1,10 +1,13 @@
 #include "FunctionRules.h"
 
+#include "Config.h"
+#include "Patterns.h"
 #include "Structure.h"
 #include "Tokens.h"
 #include "TypeFacts.h"
 #include "Violation.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -20,8 +23,8 @@ namespace
 class FunctionChecker final
 {
 public:
-    FunctionChecker(const std::vector<Token>& code, const TypeFacts& facts)
-        : m_Code{code}, m_Facts{facts}, m_Cursor{code, code.size()}, m_Types{FindTypeBodies(code)}
+    FunctionChecker(const std::vector<Token>& code, const TypeFacts& facts, const Rules& rules)
+        : m_Code{code}, m_Facts{facts}, m_Rules{rules}, m_Cursor{code, code.size()}, m_Types{FindTypeBodies(code)}
     {}
 
     std::vector<Violation> Run()
@@ -37,10 +40,13 @@ public:
     }
 
 private:
-    void Report(std::size_t idx, std::string message)
+    void Report(std::string_view rule, std::size_t idx, std::string message)
     {
+        if (!m_Rules.On(rule))
+            return;
         Violation v{};
         v.line = m_Code[idx].line;
+        v.rule = rule;
         v.message = std::move(message);
         m_Violations.push_back(std::move(v));
     }
@@ -116,8 +122,25 @@ private:
         return typeSeen && statementStart && j < start;
     }
 
-    // The return type is a pointer, std::optional or a smart pointer, or an Optional... index: a lookup can
-    // return nothing.
+    // The type names (patterns) a Try function may return besides a pointer: `maybe-types`, by default
+    // std::optional and the smart pointers.
+    std::vector<std::string> MaybeTypes() const
+    {
+        std::vector<std::string> types{m_Rules.List("functions.try", "maybe-types")};
+        if (types.empty())
+            types = {"optional", "unique_ptr", "shared_ptr"};
+        return types;
+    }
+
+    bool IsMaybeType(std::string_view name) const
+    {
+        const std::vector<std::string> types{MaybeTypes()};
+        return std::any_of(types.begin(), types.end(),
+                           [&](const std::string& pattern) { return MatchesGlob(pattern, name); });
+    }
+
+    // The return type is a pointer or one of the maybe types (a template's name before its `<`, or a plain type
+    // name): a lookup can return nothing.
     bool ReturnsMaybeNothing(std::size_t idx) const
     {
         const std::size_t prev{QualifiedStart(idx) - 1};
@@ -134,12 +157,11 @@ private:
                 else if (m_Cursor.Is(open, "<") && --depth == 0)
                     break;
             }
-            const std::string_view type{open > 0 ? m_Code[open - 1].text : std::string_view{}};
-            return type == "optional" || type == "unique_ptr" || type == "shared_ptr";
+            return open > 0 && IsMaybeType(m_Code[open - 1].text);
         }
         if (m_Cursor.Is(prev, "auto"))
             return TrailingReturnMaybeNothing(idx);
-        return m_Code[prev].text.starts_with("Optional");  // OptionalColumnIdx, OptionalSlot
+        return IsMaybeType(m_Code[prev].text);
     }
 
     // `auto TryX(...) -> T*`: the token before the body or `;`.
@@ -152,25 +174,43 @@ private:
             return false;
         while (j < m_Code.size() && !m_Cursor.Is(j, "{") && !m_Cursor.Is(j, ";"))
             ++j;
-        return m_Cursor.Is(j - 1, "*") || m_Cursor.Is(j - 1, ">") || m_Code[j - 1].text.starts_with("Optional");
+        return m_Cursor.Is(j - 1, "*") || m_Cursor.Is(j - 1, ">") || IsMaybeType(m_Code[j - 1].text);
     }
 
-    // 2.2: a Try name promises a result that can be nothing; a Get prefix is only for a name that equals a type.
+    // Whether `name` is `prefix` followed by a capital letter (TryFind with prefix Try).
+    static bool HasPrefix(std::string_view name, std::string_view prefix)
+    {
+        return !prefix.empty() && name.size() > prefix.size() && name.starts_with(prefix) &&
+               name[prefix.size()] >= 'A' && name[prefix.size()] <= 'Z';
+    }
+
+    // A Try name promises a result that can be nothing; a Get prefix is only for a name that equals a type.
     void CheckName(std::size_t idx)
     {
         const std::string_view name{m_Code[idx].text};
-        const bool isTry{name.size() > 3 && name.starts_with("Try") && name[3] >= 'A' && name[3] <= 'Z'};
-        const bool isGet{name.size() > 3 && name.starts_with("Get") && name[3] >= 'A' && name[3] <= 'Z'};
+        const std::string tryPrefix{m_Rules.On("functions.try") ? m_Rules.Text("functions.try", "prefix", "Try")
+                                                                : std::string{}};
+        const std::string getPrefix{m_Rules.On("functions.get") ? m_Rules.Text("functions.get", "prefix", "Get")
+                                                                : std::string{}};
+        const bool isTry{HasPrefix(name, tryPrefix)};
+        const bool isGet{HasPrefix(name, getPrefix)};
         if ((!isTry && !isGet) || !IsDeclaration(idx))
             return;
         if (isTry && !ReturnsMaybeNothing(idx))
-            Report(idx, std::string{name} +
-                            ": a Try name is a lookup that can find nothing, so it returns a pointer, std::optional "
-                            "or an OptionalXxxIdx; an action that can fail keeps its verb (CONVENTIONS 2.2)");
-        if (isGet && !m_Facts.IsTypeName(name.substr(3)))
-            Report(idx, std::string{name} + ": accessors have no Get prefix unless the name equals a type (" +
-                            std::string{name.substr(3)} + " is none): write " + std::string{name.substr(3)} +
-                            "() (CONVENTIONS 2.2)");
+        {
+            std::string types{};
+            for (const std::string& type : MaybeTypes())
+                types += ", " + type;
+            Report("functions.try", idx,
+                   std::string{name} + ": a " + tryPrefix +
+                       " name is a lookup that can find nothing, so it returns a pointer" + types +
+                       "; an action that can fail keeps its verb");
+        }
+        const std::string_view rest{isGet ? name.substr(getPrefix.size()) : std::string_view{}};
+        if (isGet && !m_Facts.IsTypeName(rest))
+            Report("functions.get", idx,
+                   std::string{name} + ": accessors have no " + getPrefix + " prefix unless the name equals a type (" +
+                       std::string{rest} + " is none): write " + std::string{rest} + "()");
     }
 
     // The name of the type whose body contains `idx`, innermost first, or nothing.
@@ -189,7 +229,8 @@ private:
         return name;
     }
 
-    // 4.5: noexcept only where it has an effect: move constructors, move assignment, swap, and std::hash.
+    // noexcept only on the `allowed` functions: the kinds move-constructor, move-assignment, destructor and hash (the
+    // call operator of a type named hash), and plain function names (swap); by default the moves, swap and hash.
     void CheckNoexcept(std::size_t idx)
     {
         std::size_t close{idx};
@@ -215,21 +256,33 @@ private:
             rvalueParam = rvalueParam || (m_Cursor.Is(j, "&") && m_Cursor.Is(j + 1, "&"));
         const std::size_t name{open - 1};
         const std::string_view text{m_Code[name].text};
-        const bool isSwap{text == "swap"};
         const bool moveAssign{text == "=" && name > 0 && m_Cursor.Is(name - 1, "operator") && rvalueParam};
-        const bool constructor{m_Cursor.IsName(name) &&
+        const bool destructor{m_Cursor.IsName(name) && name > 0 && m_Cursor.Is(name - 1, "~")};
+        const bool constructor{!destructor && m_Cursor.IsName(name) &&
                                (text == EnclosingType(name) ||
                                 (name >= 2 && m_Cursor.Is(name - 1, "::") && m_Code[name - 2].text == text))};
         const bool moveConstructor{constructor && rvalueParam};
         const bool hashCall{text == ")" && name > 0 && m_Cursor.Is(name - 1, "(") && name > 1 &&
                             m_Cursor.Is(name - 2, "operator") && EnclosingType(name) == "hash"};
-        if (!isSwap && !moveAssign && !moveConstructor && !hashCall)
-            Report(idx, "noexcept only where it has an effect: move constructors, move assignment, swap and "
-                        "std::hash (CONVENTIONS 4.5)");
+        std::vector<std::string> allowed{m_Rules.List("functions.noexcept", "allowed")};
+        if (allowed.empty())
+            allowed = {"move-constructor", "move-assignment", "swap", "hash"};
+        std::string list{};
+        for (const std::string& entry : allowed)
+        {
+            const bool ok{(entry == "move-constructor" && moveConstructor) ||
+                          (entry == "move-assignment" && moveAssign) || (entry == "destructor" && destructor) ||
+                          (entry == "hash" && hashCall) || (!destructor && m_Cursor.IsName(name) && entry == text)};
+            if (ok)
+                return;
+            list += (list.empty() ? "" : ", ") + entry;
+        }
+        Report("functions.noexcept", idx, "noexcept only where it has an effect: " + list);
     }
 
     const std::vector<Token>& m_Code;
     const TypeFacts& m_Facts;
+    const Rules& m_Rules;
     Cursor m_Cursor;
     std::vector<TypeBody> m_Types{};
     std::vector<Violation> m_Violations{};
@@ -237,9 +290,9 @@ private:
 
 }  // namespace
 
-std::vector<Violation> CheckFunctions(const std::vector<Token>& code, const TypeFacts& facts)
+std::vector<Violation> CheckFunctions(const std::vector<Token>& code, const TypeFacts& facts, const Rules& rules)
 {
-    return FunctionChecker{code, facts}.Run();
+    return FunctionChecker{code, facts, rules}.Run();
 }
 
 }  // namespace convention_check

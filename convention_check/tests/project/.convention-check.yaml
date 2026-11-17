@@ -1,0 +1,67 @@
+# The fixture project of convention_check's tests: the rules of this repository's .convention-check.yaml with the
+# names of this small project (modules engine, game, lab and libs/net; tests). The fixtures in the directory above
+# play files of it.
+paths: [engine, game, lab, libs, app, tests]
+extensions: {headers: [.h], sources: [.cpp]}
+document: {name: CONVENTIONS, file: CONVENTIONS.md}
+fix: {indent: 4}
+
+rules:
+  functions.try: {doc: "2.2", prefix: Try, maybe-types: [optional, unique_ptr, shared_ptr, "Optional*"]}
+  functions.get: {doc: "2.2", prefix: Get}
+  members.naming: {doc: "2.3", class: m_PascalCase, struct: camelCase}
+  structs.plain-data: {doc: "2.3.1"}
+  enums.enum-class: {doc: "2.6"}
+  namespaces.by-directory:
+    doc: "2.7"
+    directories: {engine: engine, game: game, app: app, lab: lab, libs/net: net, tests: "*_types"}
+    files: {EngineConfig.h: engine}
+  namespaces.no-anonymous-in-header: {doc: "2.7"}
+  namespaces.no-using-std-in-header: {doc: "2.7"}
+  files.name-case: {doc: "2.10", case: PascalCase}
+  files.pragma-once: {doc: "2.10"}
+  braces.if: {doc: "3.1.2 rule 1"}
+  braces.loop: {doc: "3.1.2 rules 2 and 3"}
+  braces.do: {doc: "3.1.2"}
+  classes.public-first: {doc: "3.2"}
+  classes.member-order:
+    doc: "3.2"
+    first: [ECS_NAME, ECS_TRAITS]
+    class: [types, constants, constructors, methods, data]
+    struct: [types, constants, data, constructors, methods]
+  members.one-per-declaration: {doc: "3.4"}
+  types.not-on-one-line: {doc: "3.4"}
+  includes.own-header-first: {doc: "3.6"}
+  includes.modules: {doc: "3.6", unscoped: [EngineConfig.h]}
+  comments.no-brief: {doc: "3.7"}
+  comments.doxygen-style: {doc: "3.7"}
+  comments.no-tool-hints: {doc: "3.7"}
+  comments.no-document-references: {doc: "3.7", paths: ["docs/", CONVENTIONS.md], numbered: [IMPROVEMENTS, spec]}
+  init.braces: {doc: "4.1", explicit-zero-names: UPPER_SNAKE_CASE}
+  init.missing: {doc: "4.1.1"}
+  init.auto-equals: {doc: "4.1.3"}
+  literals.digit-around-point: {doc: "4.4"}
+  casts.no-c-style: {doc: "4.4"}
+  attributes.allowed: {doc: "4.5", allowed: [noreturn]}
+  functions.noexcept: {doc: "4.5"}
+  names.no-void-cast: {doc: "4.6"}
+  const.side: {doc: "4.8"}
+  const.no-top-level-pointer: {doc: "4.8"}
+  memory.no-naked-new: {doc: "4.9"}
+  memory.no-naked-delete: {doc: "4.9"}
+  classes.final: {doc: "4.10"}
+  lambdas.no-copy-capture-default: {doc: "4.11"}
+  preprocessor.no-define-ndebug: {doc: "6"}
+  preprocessor.conditions: {doc: "6", allowed: [NDEBUG, "ECS_*"]}
+  preprocessor.pragma-once-only: {doc: "6"}
+  portability.os-headers: {doc: "6"}
+  portability.platform-macros: {doc: "6"}
+
+areas:
+  engine:
+    errors.no-throw: {doc: "4.7", instead: "report mistakes with a fatal error, recoverable cases with a return value"}
+  tests:
+    preprocessor.conditions: off
+    preprocessor.pragma-once-only: off
+    portability.os-headers: off
+    portability.platform-macros: off

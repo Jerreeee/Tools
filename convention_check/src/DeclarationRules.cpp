@@ -1,6 +1,8 @@
 #include "DeclarationRules.h"
 
+#include "Config.h"
 #include "Edits.h"
+#include "Patterns.h"
 #include "Statements.h"
 #include "Structure.h"
 #include "Tokens.h"
@@ -55,7 +57,7 @@ struct Declaration
 {
     std::size_t firstIdx{};
     std::size_t endIdx{};  // the `;`
-    std::string_view baseName{};  // the type's last name without template arguments: Query for ecs::Query<A>
+    std::string_view baseName{};  // the type's last name without template arguments: Query for ns::Query<A>
     bool isAuto{};
     bool scalar{};  // an arithmetic type: {} and {0} mean the same
     bool isStatic{};
@@ -239,8 +241,8 @@ class DeclarationChecker final
 {
 public:
     DeclarationChecker(std::string_view src, const std::vector<Token>& code, const std::vector<Token>& comments,
-                       const TypeFacts& facts)
-        : m_Src{src}, m_Code{code}, m_Comments{comments}, m_Facts{facts}
+                       const TypeFacts& facts, const Rules& rules)
+        : m_Src{src}, m_Code{code}, m_Comments{comments}, m_Facts{facts}, m_Rules{rules}
     {}
 
     std::vector<Violation> Run()
@@ -332,35 +334,33 @@ private:
         return std::string{m_Src.substr(m_Code[firstIdx].offset, End(lastIdx) - m_Code[firstIdx].offset)};
     }
 
-    void Report(std::size_t idx, std::string message, std::vector<Edit> edits)
+    void Report(std::string_view rule, std::size_t idx, std::string message, std::vector<Edit> edits)
     {
+        if (!m_Rules.On(rule))
+            return;
         Violation v{};
         v.line = m_Code[idx].line;
+        v.rule = rule;
         v.message = std::move(message);
         v.edits = std::move(edits);
         m_Violations.push_back(std::move(v));
     }
 
-    // 2.3: the keyword decides. A class's data members are m_PascalCase (public ones too), a struct's camelCase
-    // without a prefix. Static members and constants are named by clang-tidy (s_, UPPER_SNAKE_CASE).
+    // The keyword decides the style of a data member (members.naming: `class`, `struct`). Static members and
+    // constants are left to other tools.
     void CheckMemberNames(const Declaration& decl, std::string_view keyword)
     {
-        if (decl.isStatic || decl.isConstexpr || keyword == "union")
+        if (decl.isStatic || decl.isConstexpr || keyword == "union" || !m_Rules.On("members.naming"))
             return;
-        const bool isClass{keyword == "class"};
+        const std::string style{m_Rules.Text("members.naming", keyword)};
+        if (style.empty())
+            return;
         for (const Declarator& d : decl.declarators)
         {
             const std::string_view name{m_Code[d.nameIdx].text};
-            const bool prefixed{name.size() > 2 && name.starts_with("m_") && name[2] >= 'A' && name[2] <= 'Z'};
-            const bool camel{!name.empty() && name.front() >= 'a' && name.front() <= 'z' &&
-                             name.find('_') == std::string_view::npos};
-            if (isClass && !prefixed)
-                Report(d.nameIdx,
-                       "'" + std::string{name} + "' is a data member of a class: write m_PascalCase (CONVENTIONS 2.3)",
-                       {});
-            else if (!isClass && !camel)
-                Report(d.nameIdx,
-                       "'" + std::string{name} + "' is a data member of a struct: write camelCase (CONVENTIONS 2.3)",
+            if (!MatchesNameStyle(name, style))
+                Report("members.naming", d.nameIdx,
+                       "'" + std::string{name} + "' is a data member of a " + std::string{keyword} + ": write " + style,
                        {});
         }
     }
@@ -387,7 +387,7 @@ private:
                     (context == Context::Member && decl.isStatic && !decl.isInline && !decl.isConstexpr) ||
                     (!d.pointer && m_Facts.HasNoDefaultConstructor(decl.baseName))};
                 if (!exempt)
-                    Report(d.nameIdx, "'" + name + "' has no initialiser: write " + name + "{} (CONVENTIONS 4.1.1)",
+                    Report("init.missing", d.nameIdx, "'" + name + "' has no initialiser: write " + name + "{}",
                            {{End(d.lastIdx), 0, "{}", 0}});
                 break;
             }
@@ -399,21 +399,21 @@ private:
                 const std::size_t valueLast{d.initLastIdx};
                 std::string value{Slice(valueFirst, valueLast)};
                 if (valueFirst == valueLast && zeroIsBraces && IsZeroLiteral(m_Code[valueFirst].text) &&
-                    !IsUpperSnake(name))
+                    !MayWriteZero(name))
                     value = "{}";
                 else if (!(m_Code[valueFirst].text == "{" && valueLast + 1 == FindClose(valueFirst)))
                     value = "{" + value + "}";
-                Report(d.nameIdx, "'" + name + "' is initialised with =: write " + name + "{value} (CONVENTIONS 4.1)",
+                Report("init.braces", d.nameIdx, "'" + name + "' is initialised with =: write " + name + "{value}",
                        {{End(d.lastIdx), End(valueLast) - End(d.lastIdx), value, 0}});
                 break;
             }
             case InitKind::Paren:
             {
                 if (!zeroIsBraces)
-                    break;  // a class type may need () (4.1.3)
+                    break;  // a class type may need ()
                 const std::string inner{InnerText(d)};
-                const bool zero{IsZeroLiteral(inner) && !IsUpperSnake(name)};
-                Report(d.nameIdx, "'" + name + "' is initialised with (): write " + name + "{value} (CONVENTIONS 4.1)",
+                const bool zero{IsZeroLiteral(inner) && !MayWriteZero(name)};
+                Report("init.braces", d.nameIdx, "'" + name + "' is initialised with (): write " + name + "{value}",
                        {{m_Code[d.initFirstIdx].offset, End(d.initLastIdx) - m_Code[d.initFirstIdx].offset,
                          zero ? "{}" : "{" + inner + "}", 0}});
                 break;
@@ -426,19 +426,19 @@ private:
                     std::vector<Edit> edits{};
                     if (!inner.empty() && !HasTopLevelComma(d))
                         edits.push_back({End(d.lastIdx), End(d.initLastIdx) - End(d.lastIdx), " = " + inner, 0});
-                    Report(d.nameIdx, "'" + name + "' is auto: initialise it with = (CONVENTIONS 4.1.3)",
-                           std::move(edits));
+                    Report("init.auto-equals", d.nameIdx,
+                           "'" + name + "' is auto: initialise it with =", std::move(edits));
                 }
-                else if (zeroIsBraces && IsZeroLiteral(inner) && !IsUpperSnake(name))
+                else if (zeroIsBraces && IsZeroLiteral(inner) && !MayWriteZero(name))
                     Report(
-                        d.nameIdx, "'" + name + "' writes its zero: write " + name + "{} (CONVENTIONS 4.1)",
+                        "init.braces", d.nameIdx, "'" + name + "' writes its zero: write " + name + "{}",
                         {{m_Code[d.initFirstIdx].offset, End(d.initLastIdx) - m_Code[d.initFirstIdx].offset, "{}", 0}});
                 break;
             }
         }
     }
 
-    // 3.4: `float x{}, y{};` as a member becomes one declaration per line. A comment after the declaration was
+    // `float x{}, y{};` as a member becomes one declaration per line. A comment after the declaration was
     // about all of its members, so it moves to its own line above them.
     void ReportSeveralMembers(const Declaration& decl)
     {
@@ -463,8 +463,16 @@ private:
             edits.push_back({LineStart(m_Src, typeBegin), 0, indent + std::string{comment->text} + "\n", 0});
             edits.push_back({semicolonEnd, comment->offset + comment->text.size() - semicolonEnd, "", 2});
         }
-        Report(decl.declarators.front().nameIdx,
-               "several members in one declaration: one member per line (CONVENTIONS 3.4)", std::move(edits));
+        Report("members.one-per-declaration", decl.declarators.front().nameIdx,
+               "several members in one declaration: one member per line", std::move(edits));
+    }
+
+    // Whether `name` may write its zero (`LIMIT{0}`): it follows init.braces' `explicit-zero-names` style
+    // ("UPPER_SNAKE_CASE" for constants). Without that option no name may.
+    bool MayWriteZero(std::string_view name) const
+    {
+        const std::string style{m_Rules.Text("init.braces", "explicit-zero-names")};
+        return !style.empty() && MatchesNameStyle(name, style);
     }
 
     // The text between the brackets of a Brace or Paren initialiser, trimmed.
@@ -498,6 +506,7 @@ private:
     const std::vector<Token>& m_Code;
     const std::vector<Token>& m_Comments;
     const TypeFacts& m_Facts;
+    const Rules& m_Rules;
     bool m_InUnion{};  // while checking the members of a union
     std::vector<Violation> m_Violations{};
 };
@@ -505,9 +514,9 @@ private:
 }  // namespace
 
 std::vector<Violation> CheckDeclarations(std::string_view src, const std::vector<Token>& code,
-                                         const std::vector<Token>& comments, const TypeFacts& facts)
+                                         const std::vector<Token>& comments, const TypeFacts& facts, const Rules& rules)
 {
-    return DeclarationChecker{src, code, comments, facts}.Run();
+    return DeclarationChecker{src, code, comments, facts, rules}.Run();
 }
 
 }  // namespace convention_check
