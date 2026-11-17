@@ -1,4 +1,4 @@
-// Fixture for convention_check --test-expect --area src (not compiled): the token rules, checked as engine code.
+// Fixture for convention_check --test-expect --area engine (not compiled): the token rules, checked as engine code.
 // Every line whose comment carries the expect marker must be reported, and no other line.
 #pragma once
 #pragma warning(disable : 4100)  // expect-error: compiler-specific

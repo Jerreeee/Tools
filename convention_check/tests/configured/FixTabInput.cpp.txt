@@ -1,0 +1,7 @@
+// --fix with configured/fix-tab.yaml: braces always, east const, a tab indent.
+void F(const int& x)
+{
+	if (x) G();
+	for (int i{}; i < x; ++i)
+		G();
+}

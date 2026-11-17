@@ -29,8 +29,6 @@ bool IsKeyword(std::string_view word);
 
 bool IsZeroLiteral(std::string_view text);
 
-bool IsUpperSnake(std::string_view name);
-
 class Cursor final
 {
 public:

@@ -1,13 +1,15 @@
-#include "ecs/World.h"  // expect-error: plays game/src/Units.cpp, whose own header game/Units.h must come first
+#include "engine/World.h"  // expect-error: plays game/src/Units.cpp, whose own header game/Units.h must come first
 #include "game/Units.h"
-#include <ecs/Entity.h>  // expect-error: a project header is in quotes, also the engine's
+#include <engine/Entity.h>  // expect-error: a project header is in quotes, also the engine's
 #include <Game.h>  // expect-error: a project header is in quotes
 #include "Game.h"  // expect-error: not next to this file: a public header is "game/Game.h"
 #include "Fleet.h"  // a private header next to the file (game/src/Fleet.h)
 #include "game/Fleet.h"  // expect-error: Fleet.h is private, not in game/include/game/
+#include "game/ai/Planner.h"  // a public header in a sub-folder of the module's public headers
+#include "net/Socket.h"  // the public header of the nested module libs/net
 #include "nowhere/Thing.h"  // expect-error: no such project scope (third-party is in <>)
-#include "EcsConfig.h"  // the engine's config, from the directory the build names
-#include <EcsConfig.h>  // expect-error: a project header is in quotes
+#include "EngineConfig.h"  // an unscoped header, from the directory the build names
+#include <EngineConfig.h>  // expect-error: a project header is in quotes
 #include <imgui.h>
 #include <vector>
 

@@ -27,72 +27,117 @@ namespace
 {
 
 constexpr RuleInfo RULES[]{
-    {"braces.if", "an if or else body has braces exactly when it is more than one plain statement", ""},
+    {"braces.if",
+     "an if or else body has braces when it is more than one plain statement; `style`: as-needed "
+     "(and no braces otherwise, the default) or always",
+     "style:text"},
     {"braces.loop",
-     "a loop body has braces exactly when it is more than one plain statement (an if or loop inside "
-     "counts by its own body)",
-     ""},
+     "a loop body has braces when it is more than one plain statement (an if or loop inside counts by "
+     "its own body); `style`: as-needed (and no braces otherwise, the default) or always",
+     "style:text"},
     {"braces.do", "a do loop always has braces", ""},
     {"preprocessor.no-define-ndebug", "no #define or #undef of NDEBUG: the build type sets it", ""},
-    {"preprocessor.conditions", "#if and friends test only the allowed macros", "allowed:list"},
+    {"preprocessor.conditions", "#if and friends test only the `allowed` macros (patterns: NDEBUG, PROJ_*)",
+     "allowed:list"},
     {"preprocessor.pragma-once-only", "no #pragma other than once", ""},
-    {"portability.os-headers", "no OS headers or intrinsics headers (<windows.h>, <unistd.h>, <sys/...>, ...)", ""},
-    {"portability.platform-macros", "no compiler, platform or architecture macros (_WIN32, __GNUC__, ...) or asm", ""},
+    {"portability.os-headers",
+     "no OS headers or intrinsics headers (<windows.h>, <unistd.h>, <sys/...>, ...), and "
+     "none of the patterns in `also`",
+     "also:list"},
+    {"portability.platform-macros",
+     "no compiler, platform or architecture macros (_WIN32, __GNUC__, ...) or asm, "
+     "and none of the names (patterns) in `also`",
+     "also:list"},
     {"literals.digit-around-point", "a literal with a point has a digit on both sides of it (1.0f, 0.5)", ""},
     {"casts.no-c-style", "no C-style casts between arithmetic types: float(x) or a named cast", ""},
     {"enums.enum-class", "enum class, not a plain enum", ""},
     {"memory.no-naked-new", "no naked new: a value or std::make_unique", ""},
     {"memory.no-naked-delete", "no naked delete: an owner frees", ""},
     {"errors.no-throw", "no throw (a rethrow, `throw;`, is fine); `instead` says what to do", "instead:text"},
-    {"const.west", "const before the type: const T&, not T const&", ""},
+    {"const.side", "the side of const: `side` west (const T&, the default) or east (T const&)", "side:text"},
     {"const.no-top-level-pointer", "no top-level const pointers (T* const)", ""},
-    {"attributes.allowed", "only the allowed attributes", "allowed:list"},
+    {"attributes.allowed", "only the `allowed` attributes (patterns: noreturn, gnu::*), every one in [[a, b]]",
+     "allowed:list"},
     {"lambdas.no-copy-capture-default", "no [=] capture", ""},
     {"names.no-void-cast", "no (void)name; to silence a warning", ""},
     {"types.not-on-one-line", "a type definition is not written on one line", ""},
     {"structs.plain-data", "a struct has no private or protected members", ""},
     {"comments.no-tool-hints", "no comments that steer a tool (NOLINT, IWYU pragma, clang-format off)", ""},
-    {"comments.no-brief", "no @brief: the first sentence is the brief", ""},
-    {"comments.doxygen-at", "Doxygen commands use @, not a backslash", ""},
+    {"comments.no-brief", "no brief tag: the first sentence is the brief", ""},
+    {"comments.doxygen-style", "how Doxygen commands are written: `style` at (@param, the default) or backslash",
+     "style:text"},
     {"comments.no-document-references",
-     "comments do not refer to documents: `paths` are texts that name one, "
-     "`numbered` words that name one when a number follows",
+     "comments do not refer to documents: `paths` are texts that name one, `numbered` words that name one when a "
+     "number follows",
      "paths:list numbered:list"},
     {"init.missing", "a variable or data member has an initialiser: x{}", ""},
-    {"init.braces", "initialisation with braces: x{value}, not = or (); a zero is {}", ""},
+    {"init.braces",
+     "initialisation with braces: x{value}, not = or (); a zero is {}, except for names in the "
+     "naming style `explicit-zero-names` (UPPER_SNAKE_CASE)",
+     "explicit-zero-names:text"},
     {"init.auto-equals", "an auto variable is initialised with =", ""},
     {"members.one-per-declaration", "one data member per declaration", ""},
     {"members.naming", "the naming style of data members, by keyword: `class`, `struct` (\"m_PascalCase\")",
      "class:text struct:text"},
     {"functions.try",
-     "a function named with `prefix` (Try) returns a pointer, std::optional, a smart pointer or "
-     "a type named with one of `maybe-type-prefixes`",
-     "prefix:text maybe-type-prefixes:list"},
+     "a function named with `prefix` (Try) returns a pointer or one of `maybe-types` (patterns, "
+     "plain or template names; by default optional, unique_ptr, shared_ptr)",
+     "prefix:text maybe-types:list"},
     {"functions.get", "a function named with `prefix` (Get) is named after a type of the project", "prefix:text"},
-    {"functions.noexcept", "noexcept only on move constructors, move assignment, swap and std::hash", ""},
-    {"classes.final", "a class that nothing derives from and that has no virtual functions is final", ""},
+    {"functions.noexcept",
+     "noexcept only on the `allowed` functions: move-constructor, move-assignment, destructor, "
+     "hash (std::hash's call operator) or function names; by default the moves, swap and hash",
+     "allowed:list"},
+    {"classes.final",
+     "a type that nothing derives from and that has no virtual functions is final, for the "
+     "`keywords` (class, struct; by default class)",
+     "keywords:list"},
     {"classes.member-order",
-     "the order of members in a section: `first` (names that always lead), and the order "
-     "for `class` and `struct` of types, constants, constructors, methods, data",
+     "the order of members in a section: `first` (names that always lead), and the order for `class` and `struct` "
+     "of types, constants, constructors, methods, data",
      "first:list class:list struct:list"},
     {"classes.public-first", "the public section comes first", ""},
-    {"files.name-case", "the naming style of file names (`case`, \"PascalCase\")", "case:text"},
+    {"files.name-case",
+     "the naming style of file names up to their first '.' (`case`, \"PascalCase\"), except the "
+     "names that match one of `exceptions` (patterns: main.cpp)",
+     "case:text exceptions:list"},
     {"files.pragma-once", "a header starts with #pragma once", ""},
     {"includes.own-header-first", "a source includes its own header first", ""},
     {"includes.modules",
-     "module x keeps public headers in x/include/x/: those are included as \"x/Name.h\", "
-     "every other project header by its name from the file next to it, nothing of the project "
-     "in <>; `unscoped` headers come from an include path by their name",
-     "unscoped:list"},
+     "a module M keeps its public headers in M/<include-dir>/<name of M>/ (include) and the rest in "
+     "M/<source-dir>/ (src); a public header is included by its scoped path (\"net/Socket.h\"), in `own-headers` "
+     "quotes (the default) or angle brackets, also next to it (`scoped-everywhere`: on, the default, or off); any "
+     "other project header by its name from the file next to it; `unscoped` headers by their name; third-party "
+     "headers in <> (`third-party-quotes`: error, the default, or allowed)",
+     "unscoped:list include-dir:text source-dir:text own-headers:text scoped-everywhere:text third-party-quotes:text"},
     {"namespaces.by-directory",
-     "the namespace of each top directory (`directories`: dir -> pattern) or file name "
-     "(`files`); anonymous namespaces and std are always allowed",
+     "the namespace of the files under a path pattern (`directories`: pattern -> namespace pattern, the pattern that "
+     "matches the most folders wins) or of a file name (`files`); anonymous namespaces and std are always allowed",
      "directories:map files:map"},
     {"namespaces.no-anonymous-in-header", "no anonymous namespace in a header", ""},
     {"namespaces.no-using-std-in-header", "no using namespace std in a header", ""},
 };
 
 constexpr std::string_view MEMBER_GROUPS[]{"types", "constants", "constructors", "methods", "data"};
+
+// The values a text option may take ("as-needed|always"), or empty: any text.
+std::string_view AllowedValues(std::string_view id, std::string_view option)
+{
+    static constexpr std::pair<std::string_view, std::string_view> CHOICES[]{
+        {"braces.if/style", "as-needed|always"},
+        {"braces.loop/style", "as-needed|always"},
+        {"const.side/side", "west|east"},
+        {"comments.doxygen-style/style", "at|backslash"},
+        {"includes.modules/own-headers", "quotes|angle"},
+        {"includes.modules/scoped-everywhere", "on|off"},
+        {"includes.modules/third-party-quotes", "error|allowed"},
+    };
+    const std::string key{std::string{id} + "/" + std::string{option}};
+    for (const auto& [name, values] : CHOICES)
+        if (name == key)
+            return values;
+    return {};
+}
 
 const RuleInfo* TryRule(std::string_view id)
 {
@@ -141,8 +186,28 @@ std::optional<std::string> CheckValues(std::string_view id, const YamlNode& opti
 {
     for (const auto& [name, value] : options.Entries())
     {
+        const std::string_view choices{AllowedValues(id, name)};
+        if (!choices.empty())
+        {
+            bool known{};
+            for (std::string_view rest{choices}; !rest.empty();)
+            {
+                const std::size_t bar{rest.find('|')};
+                known = known || rest.substr(0, bar) == value.text;
+                rest = bar == std::string_view::npos ? std::string_view{} : rest.substr(bar + 1);
+            }
+            if (!known)
+                return At(value) + std::string{id} + "." + name + " is one of " + std::string{choices};
+        }
+        if (id == "classes.final" && name == "keywords")
+        {
+            for (const std::string& keyword : Texts(value))
+                if (keyword != "class" && keyword != "struct")
+                    return At(value) + "classes.final.keywords lists class and struct";
+        }
         const bool style{(id == "members.naming" && (name == "class" || name == "struct")) ||
-                         (id == "files.name-case" && name == "case")};
+                         (id == "files.name-case" && name == "case") ||
+                         (id == "init.braces" && name == "explicit-zero-names")};
         if (style && !IsNameStyle(value.text))
             return At(value) + "'" + value.text +
                    "' is not a naming style (a prefix and PascalCase, camelCase, snake_case or UPPER_SNAKE_CASE)";
@@ -280,7 +345,8 @@ std::expected<Config, std::string> Config::Load(const std::filesystem::path& fil
     if (!yaml)
         return std::unexpected{where + yaml.error()};
     if (yaml->kind != YamlKind::Map)
-        return std::unexpected{where + "the file is a map (root, paths, skip, document, fix, rules, areas)"};
+        return std::unexpected{where + "the file is a map (root, paths, read, skip, extensions, document, fix, rules, "
+                                       "areas)"};
 
     Config config{};
     std::error_code ec{};
@@ -293,8 +359,22 @@ std::expected<Config, std::string> Config::Load(const std::filesystem::path& fil
             config.m_Root = std::filesystem::weakly_canonical(dir / value.text, ec);
         else if (key == "paths" && value.kind != YamlKind::Map)
             config.m_Paths = Texts(value);
+        else if (key == "read" && value.kind != YamlKind::Map)
+            config.m_ReadPaths = Texts(value);
         else if (key == "skip" && value.kind != YamlKind::Map)
             config.m_SkipDirs = Texts(value);
+        else if (key == "extensions" && value.kind == YamlKind::Map)
+        {
+            for (const auto& [field, list] : value.Entries())
+            {
+                std::vector<std::string> extensions{Texts(list)};
+                const bool dotted{std::all_of(extensions.begin(), extensions.end(),
+                                              [](const std::string& e) { return e.size() > 1 && e.front() == '.'; })};
+                if ((field != "headers" && field != "sources") || list.kind == YamlKind::Map || !dotted)
+                    return std::unexpected{where + At(list) + "extensions has headers and sources: lists like [.h]"};
+                (field == "headers" ? config.m_HeaderExtensions : config.m_SourceExtensions) = std::move(extensions);
+            }
+        }
         else if (key == "document" && value.kind == YamlKind::Map)
         {
             for (const auto& [field, text] : value.Entries())
@@ -310,10 +390,12 @@ std::expected<Config, std::string> Config::Load(const std::filesystem::path& fil
         else if (key == "fix" && value.kind == YamlKind::Map)
         {
             const YamlNode* indent{value.TryFind("indent")};
-            if (indent == nullptr || value.keys.size() != 1 || indent->text.empty() ||
-                !std::all_of(indent->text.begin(), indent->text.end(), [](char c) { return c >= '0' && c <= '9'; }))
-                return std::unexpected{where + At(value) + "fix has indent: a number of spaces"};
-            config.m_IndentWidth = std::stoi(indent->text);
+            const bool number{
+                indent != nullptr && !indent->text.empty() && indent->text.size() < 3 &&
+                std::all_of(indent->text.begin(), indent->text.end(), [](char c) { return c >= '0' && c <= '9'; })};
+            if (indent == nullptr || value.keys.size() != 1 || (!number && indent->text != "tab"))
+                return std::unexpected{where + At(value) + "fix has indent: a number of spaces, or tab"};
+            config.m_Indent = number ? std::string(std::size_t(std::stoi(indent->text)), ' ') : std::string{"\t"};
         }
         else if (key == "rules")
         {
@@ -334,18 +416,35 @@ std::expected<Config, std::string> Config::Load(const std::filesystem::path& fil
         }
         else
             return std::unexpected{where + At(value) + "unknown or malformed key '" + key +
-                                   "' (root: text, paths: list, skip: list, document: map, fix: map, rules: map, "
-                                   "areas: map)"};
+                                   "' (root: text, paths: list, read: list, skip: list, extensions: map, document: "
+                                   "map, fix: map, rules: map, areas: map)"};
     }
     return config;
 }
 
-bool Config::IsSkippedDir(std::string_view name) const
+bool Config::IsSkippedDir(std::string_view name, std::string_view relative) const
 {
     if (name.starts_with(".") && name != "." && name != "..")
         return true;
     return std::any_of(m_SkipDirs.begin(), m_SkipDirs.end(),
-                       [&](const std::string& pattern) { return MatchesGlob(pattern, name); });
+                       [&](const std::string& pattern)
+                       {
+                           return pattern.find('/') == std::string::npos ? MatchesGlob(pattern, name)
+                                                                         : MatchedPrefix(pattern, relative) >= 0;
+                       });
+}
+
+bool Config::IsHeader(const std::filesystem::path& path) const
+{
+    const std::string extension{path.extension().string()};
+    return std::find(m_HeaderExtensions.begin(), m_HeaderExtensions.end(), extension) != m_HeaderExtensions.end();
+}
+
+bool Config::IsChecked(const std::filesystem::path& path) const
+{
+    const std::string extension{path.extension().string()};
+    return IsHeader(path) ||
+           std::find(m_SourceExtensions.begin(), m_SourceExtensions.end(), extension) != m_SourceExtensions.end();
 }
 
 Rules Config::For(std::string_view relative) const
@@ -357,9 +456,7 @@ Rules Config::For(std::string_view relative) const
     {
         for (const auto& [prefix, overrides] : m_Areas)
         {
-            const bool inside{relative == prefix || (relative.starts_with(prefix) && relative.size() > prefix.size() &&
-                                                     relative[prefix.size()] == '/')};
-            if (!inside)
+            if (MatchedPrefix(prefix, relative) < 0)
                 continue;
             for (const auto& [id, value] : overrides)
                 Apply(settings, id, value);

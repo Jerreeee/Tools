@@ -1,0 +1,21 @@
+# A second fixture project, in another style than this repository's: .hpp and .cc files; public headers in
+# inc/<name>/ and the rest in source/; the project's own headers in angle brackets; third-party headers also in
+# quotes; tests next to each module; and types and headers read from shared/, which is not checked.
+paths: [libs]
+read: [libs, shared]
+extensions: {headers: [.hpp], sources: [.cc]}
+rules:
+  includes.own-header-first: on
+  includes.modules:
+    include-dir: inc
+    source-dir: source
+    own-headers: angle
+    scoped-everywhere: off
+    third-party-quotes: allowed
+  namespaces.by-directory: {directories: {libs/net: net, "**/tests": "*_types"}}
+  files.name-case: {case: PascalCase, exceptions: [main.cc]}
+  files.pragma-once: on
+  enums.enum-class: on
+areas:
+  "**/tests":
+    enums.enum-class: off

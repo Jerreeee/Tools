@@ -6,6 +6,7 @@
 #include "Violation.h"
 
 #include <functional>
+#include <map>
 #include <set>
 #include <string>
 #include <string_view>
@@ -14,12 +15,15 @@
 namespace convention_check
 {
 
-/// The project's source files, as paths relative to the project root with '/' ("lib/src/Widget.cpp").
+/// What the file rules know about the project's files, with paths relative to the project root and '/'.
 struct ProjectFiles
 {
-    std::set<std::string, std::less<>> paths{};
-    std::set<std::string, std::less<>> headerNames{};  // file names of all the project's headers ("Widget.h")
-    std::set<std::string, std::less<>> scopes{};  // the x of every x/include/x/ ("lib")
+    std::set<std::string, std::less<>> paths{};  // every file ("lib/src/Widget.cpp")
+    std::set<std::string, std::less<>> headerNames{};  // the file names of all the headers ("Widget.h")
+    std::map<std::string, std::string, std::less<>> modules{};  // scope -> module directory ("net" -> "libs/net")
+    std::string includeDir{"include"};  // a module's public headers are in <module>/<includeDir>/<scope>/
+    std::string sourceDir{"src"};  // and the rest in <module>/<sourceDir>/
+    std::vector<std::string> headerExtensions{".h"};
 };
 
 /// The file rules that `rules` turns on for the file at `path` (relative to the project root, with '/').
