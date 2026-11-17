@@ -6,7 +6,7 @@ class Members final
     int m_Equals = 5;
     float m_X{}, m_Y{};  // a position
     std::uint64_t m_Seen, m_Handled{};
-    Entity* m_Target{nullptr};
+    Entity* m_TargetPtr{nullptr};
 };
 
 void Locals(const Item& from)
@@ -28,12 +28,12 @@ void Locals(const Item& from)
         }
 }
 
-void EastConst(const std::vector<int>& a, Record* records, std::uint64_t* w)
+void EastConst(const std::vector<int>& a, Record* recordsPtr, std::uint64_t* wordsPtr)
 {
     for (int const v : a)
         Use(v);
-    Record const& r{records[0]};
-    std::atomic_ref<std::uint64_t> const word{w[0]};
-    ns::Map<int, ns::Item>::Entry const* entry{Find(r)};
-    Use(r, word, entry);
+    Record const& r{recordsPtr[0]};
+    std::atomic_ref<std::uint64_t> const word{wordsPtr[0]};
+    ns::Map<int, ns::Item>::Entry const* entryPtr{Find(r)};
+    Use(r, word, entryPtr);
 }

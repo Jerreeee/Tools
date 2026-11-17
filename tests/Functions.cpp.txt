@@ -34,15 +34,15 @@ bool Lookups::TryRunOne()  // expect-error: the definition too
 
 void Calls(Lookups& l, int x)
 {
-    const Item* item{l.TryFind(1)};
+    const Item* itemPtr{l.TryFind(1)};
     if (x > 0 && ns::TryMindOf(x)->ready)
-        Use(item);
+        Use(itemPtr);
     const int n{GetCount() + Get(x)};
     return TryAgain(x);
     static_assert(noexcept(l.Count()));
     auto f = [](int v) noexcept { return v; };  // expect-error: a lambda
     (void)x;  // expect-error: a name used only to silence a warning
-    static_cast<void>(item);  // expect-error
+    static_cast<void>(itemPtr);  // expect-error
     (void)l.TryFind(2);  // a discarded call is not a silenced name
     (void)GetComponentId<int>();
 }

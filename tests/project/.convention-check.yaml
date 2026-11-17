@@ -10,6 +10,7 @@ rules:
   functions.try: {doc: "2.2", prefix: Try, maybe-types: [optional, unique_ptr, shared_ptr, "Optional*"]}
   functions.get: {doc: "2.2", prefix: Get}
   members.naming: {doc: "2.3", class: m_PascalCase, struct: camelCase}
+  names.pointer-suffix: {doc: "2.5.3", exempt: [char]}
   structs.plain-data: {doc: "2.3.1"}
   enums.enum-class: {doc: "2.6"}
   namespaces.by-directory:

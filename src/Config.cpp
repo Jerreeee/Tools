@@ -79,6 +79,10 @@ constexpr RuleInfo RULES[]{
     {"members.one-per-declaration", "one data member per declaration", ""},
     {"members.naming", "the naming style of data members, by keyword: `class`, `struct` (\"m_PascalCase\")",
      "class:text struct:text"},
+    {"names.pointer-suffix",
+     "the name of a raw pointer (member, variable, parameter) ends with `suffix` (Ptr, the default); not for "
+     "constants, arrays, function pointers or pointers to the `exempt` types (patterns: char)",
+     "suffix:text exempt:list"},
     {"functions.try",
      "a function named with `prefix` (Try) returns a pointer or one of `maybe-types` (patterns, "
      "plain or template names; by default optional, unique_ptr, shared_ptr)",
@@ -141,8 +145,9 @@ std::string_view AllowedValues(std::string_view id, std::string_view option)
 
 const RuleInfo* TryRule(std::string_view id)
 {
-    const auto found = std::find_if(std::begin(RULES), std::end(RULES), [&](const RuleInfo& r) { return r.id == id; });
-    return found == std::end(RULES) ? nullptr : &*found;
+    const auto* rulePtr =
+        std::find_if(std::begin(RULES), std::end(RULES), [&](const RuleInfo& r) { return r.id == id; });
+    return rulePtr == std::end(RULES) ? nullptr : rulePtr;
 }
 
 // The kind of option `name` of `rule` ("text", "list", "map"), or empty when the rule has no such option.
@@ -227,8 +232,8 @@ std::optional<std::string> CheckValues(std::string_view id, const YamlNode& opti
 // Checks one rule entry: `id: on`, `id: off` or `id: {option: value, ...}`.
 std::optional<std::string> CheckOverride(const std::string& id, const YamlNode& value)
 {
-    const RuleInfo* rule{TryRule(id)};
-    if (rule == nullptr)
+    const RuleInfo* rulePtr{TryRule(id)};
+    if (rulePtr == nullptr)
         return At(value) + "unknown rule '" + id + "' (convention_check --list-rules lists them)";
     if (IsSwitch(value))
         return std::nullopt;
@@ -236,7 +241,7 @@ std::optional<std::string> CheckOverride(const std::string& id, const YamlNode& 
         return At(value) + id + ": write on, off or a map of options";
     for (const auto& [name, option] : value.Entries())
     {
-        const std::string_view kind{OptionKind(*rule, name)};
+        const std::string_view kind{OptionKind(*rulePtr, name)};
         if (kind.empty())
             return At(option) + id + " has no option '" + name + "'";
         // a list's items or a map's values
@@ -303,22 +308,22 @@ const YamlNode* Rules::TryOption(std::string_view id, std::string_view option) c
 
 std::string Rules::Text(std::string_view id, std::string_view option, std::string_view fallback) const
 {
-    const YamlNode* node{TryOption(id, option)};
-    return node == nullptr ? std::string{fallback} : node->text;
+    const YamlNode* nodePtr{TryOption(id, option)};
+    return nodePtr == nullptr ? std::string{fallback} : nodePtr->text;
 }
 
 std::vector<std::string> Rules::List(std::string_view id, std::string_view option) const
 {
-    const YamlNode* node{TryOption(id, option)};
-    return node == nullptr ? std::vector<std::string>{} : Texts(*node);
+    const YamlNode* nodePtr{TryOption(id, option)};
+    return nodePtr == nullptr ? std::vector<std::string>{} : Texts(*nodePtr);
 }
 
 std::vector<std::pair<std::string, std::string>> Rules::Pairs(std::string_view id, std::string_view option) const
 {
     std::vector<std::pair<std::string, std::string>> out{};
-    if (const YamlNode* node{TryOption(id, option)})
+    if (const YamlNode* nodePtr{TryOption(id, option)})
     {
-        for (const auto& [key, value] : node->Entries())
+        for (const auto& [key, value] : nodePtr->Entries())
             out.emplace_back(key, value.text);
     }
     return out;
@@ -389,13 +394,13 @@ std::expected<Config, std::string> Config::Load(const std::filesystem::path& fil
         }
         else if (key == "fix" && value.kind == YamlKind::Map)
         {
-            const YamlNode* indent{value.TryFind("indent")};
-            const bool number{
-                indent != nullptr && !indent->text.empty() && indent->text.size() < 3 &&
-                std::all_of(indent->text.begin(), indent->text.end(), [](char c) { return c >= '0' && c <= '9'; })};
-            if (indent == nullptr || value.keys.size() != 1 || (!number && indent->text != "tab"))
+            const YamlNode* indentPtr{value.TryFind("indent")};
+            const bool number{indentPtr != nullptr && !indentPtr->text.empty() && indentPtr->text.size() < 3 &&
+                              std::all_of(indentPtr->text.begin(), indentPtr->text.end(),
+                                          [](char c) { return c >= '0' && c <= '9'; })};
+            if (indentPtr == nullptr || value.keys.size() != 1 || (!number && indentPtr->text != "tab"))
                 return std::unexpected{where + At(value) + "fix has indent: a number of spaces, or tab"};
-            config.m_Indent = number ? std::string(std::size_t(std::stoi(indent->text)), ' ') : std::string{"\t"};
+            config.m_Indent = number ? std::string(std::size_t(std::stoi(indentPtr->text)), ' ') : std::string{"\t"};
         }
         else if (key == "rules")
         {

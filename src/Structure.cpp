@@ -296,4 +296,75 @@ bool IsCodeBody(const std::vector<Token>& code, std::size_t idx)
     return c.Is(j, "->");
 }
 
+namespace
+{
+
+// At a `>`: the index of the `<` it closes, or 0 when there is none.
+std::size_t OpeningAngle(const Cursor& c, std::size_t idx)
+{
+    int depth{};
+    for (std::size_t open{idx}; open > 0; --open)
+    {
+        if (c.Is(open, ">"))
+            ++depth;
+        else if (c.Is(open, "<") && --depth == 0)
+            return open;
+    }
+    return 0;
+}
+
+}  // namespace
+
+std::size_t QualifiedStart(const std::vector<Token>& code, std::size_t idx)
+{
+    const Cursor c{code, code.size()};
+    std::size_t start{idx};
+    while (start >= 2 && c.Is(start - 1, "::"))
+    {
+        std::size_t before{start - 2};
+        if (c.Is(before, ">"))
+        {
+            before = OpeningAngle(c, before);
+            if (before == 0)
+                break;
+            --before;
+        }
+        if (!c.IsName(before))
+            break;
+        start = before;
+    }
+    return start;
+}
+
+bool IsFunctionDeclaration(const std::vector<Token>& code, std::size_t idx)
+{
+    const Cursor c{code, code.size()};
+    const std::size_t start{QualifiedStart(code, idx)};
+    std::size_t j{start};
+    bool typeSeen{};
+    while (j > 0)
+    {
+        const std::size_t prev{j - 1};
+        if (c.Is(prev, ">"))
+        {
+            j = OpeningAngle(c, prev);
+            typeSeen = true;
+            continue;
+        }
+        const bool word{c.IsIdent(prev) &&
+                        !IsWordIn(code[prev].text, {"return", "co_return", "co_yield", "throw", "else", "case", "new",
+                                                    "delete", "sizeof", "alignof", "and", "or", "not"})};
+        if (word || c.Is(prev, "::") || c.Is(prev, "*") || c.Is(prev, "&"))
+        {
+            typeSeen = typeSeen || word;
+            j = prev;
+            continue;
+        }
+        break;
+    }
+    const bool statementStart{j == 0 || c.Is(j - 1, ";") || c.Is(j - 1, "{") || c.Is(j - 1, "}") || c.Is(j - 1, ":") ||
+                              code[j - 1].kind == TokenKind::Preprocessor};
+    return typeSeen && statementStart && j < start;
+}
+
 }  // namespace convention_check
