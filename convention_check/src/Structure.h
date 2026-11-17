@@ -82,4 +82,12 @@ std::vector<Member> SplitMembers(const std::vector<Token>& code, std::size_t fir
 // `]`, after a constructor's initialiser list, after a trailing specifier or a trailing return type.
 bool IsCodeBody(const std::vector<Token>& code, std::size_t idx);
 
+// The first token of the qualified name that ends at `idx` (`World::TryGet`, `Query<Ts...>::Each`).
+std::size_t QualifiedStart(const std::vector<Token>& code, std::size_t idx);
+
+// Whether the name at `idx` (followed by `(`) is a function declared there with a return type: walking back over
+// the return type (names, `::`, template arguments, `*`, `&`, specifiers) reaches the start of a statement. In a
+// call something else comes first: `.`, `->`, `(`, `=`, an operator, or a keyword such as return.
+bool IsFunctionDeclaration(const std::vector<Token>& code, std::size_t idx);
+
 }  // namespace convention_check

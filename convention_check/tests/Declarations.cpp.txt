@@ -87,7 +87,7 @@ namespace
 NeedsPool* g_Pool;  // expect-error: a pointer to a type without a default constructor still gets {}
 }  // namespace
 
-void Locals(int x, bool flag = false, World* world = nullptr)  // default arguments use =
+void Locals(int x, bool flag = false, World* worldPtr = nullptr)  // default arguments use =
 {
     int a;  // expect-error
     int b{};

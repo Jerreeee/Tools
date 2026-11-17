@@ -30,7 +30,9 @@ enum class Context
     Member,  // in a class, struct or union body
     Namespace,  // at file or namespace scope
     Local,  // a statement in a function or lambda body
-    ForInit,  // the first part of a for header
+    ForInit,  // the first part of a for header, or the declaration of a range-based for
+    Parameter,  // a parameter of a function or lambda, up to its `,` or `)`
+    Condition,  // the declaration in the condition of an if, while or switch
 };
 
 enum class InitKind
@@ -288,6 +290,7 @@ public:
             if (m_Code[i].kind == TokenKind::Punct && m_Code[i].text == "{" && !typeOpen[i] && !parser.IsVisited(i) &&
                 IsCodeBody(m_Code, i))
                 Walk(parser.ParseAt(i));
+        CheckParameters();
         std::stable_sort(m_Violations.begin(), m_Violations.end(),
                          [](const Violation& a, const Violation& b) { return a.line < b.line; });
         return m_Violations;
@@ -304,11 +307,26 @@ private:
         }
         if (node.kind == NodeKind::Loop && m_Code[node.keywordIdxs.front()].text == "for")
             CheckForInit(node.keywordIdxs.front());
+        if (node.kind == NodeKind::Loop && m_Code[node.keywordIdxs.front()].text == "while")
+            CheckCondition(node.keywordIdxs.front());
+        if (node.kind == NodeKind::Switch)
+            CheckCondition(node.firstIdx);
+        if (node.kind == NodeKind::If)
+        {
+            for (const std::size_t keywordIdx : node.keywordIdxs)
+            {
+                if (m_Code[keywordIdx].text == "if")
+                    CheckCondition(keywordIdx);
+                else if (keywordIdx + 1 < m_Code.size() && m_Code[keywordIdx + 1].text == "if")
+                    CheckCondition(keywordIdx + 1);
+            }
+        }
         for (const Node& child : node.children)
             Walk(child);
     }
 
-    // `for (init; ...)`: the init part, up to the first `;` inside the parentheses.
+    // `for (init; ...)`: the init part, up to the first `;` inside the parentheses. `for (T* x : range)`: the
+    // declaration up to the `:`, for its name only.
     void CheckForInit(std::size_t keywordIdx)
     {
         const Cursor c{m_Code, m_Code.size()};
@@ -323,7 +341,160 @@ private:
                     Check(*decl, Context::ForInit);
                 return;
             }
+            if (c.Is(j, ":"))
+            {
+                if (const std::optional<Declaration> decl{ParseDeclaration(m_Code, open + 1, j, Context::ForInit)})
+                    CheckPointerNames(*decl);
+                return;
+            }
             j = c.Is(j, "(") || c.Is(j, "[") || c.Is(j, "{") ? c.SkipBalanced(j).value_or(m_Code.size()) : j + 1;
+        }
+    }
+
+    // `if (T* x = ...)`, `while (...)`, `switch (...)` and their init statements (`if (init; condition)`): the
+    // declarations there, for their names only. A condition declares something only with an initialiser, which
+    // tells `T* x = ...` from the product `a * b`.
+    void CheckCondition(std::size_t keywordIdx)
+    {
+        const Cursor c{m_Code, m_Code.size()};
+        std::size_t open{keywordIdx + 1};
+        while (c.Is(open, "constexpr") || c.Is(open, "consteval") || c.Is(open, "!"))
+            ++open;
+        if (!c.Is(open, "("))
+            return;
+        const std::size_t close{c.SkipBalanced(open).value_or(m_Code.size() + 1) - 1};
+        std::size_t first{open + 1};
+        for (std::size_t j{first}; j < close;)
+        {
+            if (c.Is(j, ";"))
+            {
+                if (const std::optional<Declaration> decl{ParseDeclaration(m_Code, first, j, Context::Local)})
+                    CheckPointerNames(*decl);
+                first = j + 1;
+                break;
+            }
+            j = c.Is(j, "(") || c.Is(j, "[") || c.Is(j, "{") ? c.SkipBalanced(j).value_or(close) : j + 1;
+        }
+        const std::optional<Declaration> decl{ParseDeclaration(m_Code, first, close, Context::Condition)};
+        if (decl && decl->declarators.size() == 1 && decl->declarators.front().init != InitKind::None)
+            CheckPointerNames(*decl);
+    }
+
+    // The parameters of the functions declared outside function bodies (with a return type, or a constructor: a
+    // name at the start of a declaration whose parameter list is followed by a body, an initialiser list, `;`, `=`
+    // or a specifier) and of every lambda, for their names only.
+    void CheckParameters()
+    {
+        if (!m_Rules.On("names.pointer-suffix"))
+            return;
+        const Cursor c{m_Code, m_Code.size()};
+        std::vector<bool> typeOpen(m_Code.size(), false);
+        for (const TypeBody& type : FindTypeBodies(m_Code))
+            typeOpen[type.open] = true;
+        std::vector<bool> inBody(m_Code.size(), false);
+        for (std::size_t i{}; i < m_Code.size(); ++i)
+        {
+            if (c.Is(i, "{") && !typeOpen[i] && !inBody[i] && IsCodeBody(m_Code, i))
+            {
+                const std::size_t close{c.SkipBalanced(i).value_or(m_Code.size())};
+                std::fill(inBody.begin() + std::ptrdiff_t(i) + 1, inBody.begin() + std::ptrdiff_t(close), true);
+            }
+        }
+        for (std::size_t i{1}; i < m_Code.size(); ++i)
+            if (c.Is(i, "(") && IsParameterList(i, inBody[i]))
+                CheckParameterList(i);
+    }
+
+    // Whether the `(` at `open` starts the parameters of a lambda or (outside function bodies) of a function.
+    bool IsParameterList(std::size_t open, bool inBody) const
+    {
+        const Cursor c{m_Code, m_Code.size()};
+        std::size_t prev{open - 1};
+        if (c.Is(prev, ">"))  // []<class T>(...)
+        {
+            int depth{};
+            for (; prev > 0; --prev)
+            {
+                if (c.Is(prev, ">"))
+                    ++depth;
+                else if (c.Is(prev, "<") && --depth == 0)
+                    break;
+            }
+            return prev > 0 && c.Is(prev - 1, "]");
+        }
+        if (c.Is(prev, "]"))
+            return true;
+        if (inBody)
+            return false;
+        // operator()(...), operator==(...), operator<=>(...): the operator's tokens follow its keyword.
+        for (std::size_t back{2}; back <= 4 && back <= open; ++back)
+        {
+            if (c.Is(open - back, "operator"))
+                return IsFunctionDeclaration(m_Code, open - back);
+            if (m_Code[open - back + 1].kind != TokenKind::Punct)
+                break;
+        }
+        if (!c.IsName(prev))
+            return false;
+        if (IsFunctionDeclaration(m_Code, prev))
+            return true;
+        const std::size_t start{QualifiedStart(m_Code, prev)};
+        const bool declarationStart{start == 0 || c.Is(start - 1, ";") || c.Is(start - 1, "{") ||
+                                    c.Is(start - 1, "}") || c.Is(start - 1, ":") || c.Is(start - 1, "explicit") ||
+                                    c.Is(start - 1, "constexpr") || c.Is(start - 1, "inline") ||
+                                    m_Code[start - 1].kind == TokenKind::Preprocessor};
+        const std::size_t after{c.SkipBalanced(open).value_or(m_Code.size())};
+        return declarationStart && (c.Is(after, "{") || c.Is(after, ":") || c.Is(after, ";") || c.Is(after, "=") ||
+                                    c.Is(after, "noexcept") || c.Is(after, "const") || c.Is(after, "override") ||
+                                    c.Is(after, "final") || c.Is(after, "->"));
+    }
+
+    // Each parameter of the list that starts at `open`: up to a `,` outside brackets and template arguments.
+    void CheckParameterList(std::size_t open)
+    {
+        const Cursor c{m_Code, m_Code.size()};
+        const std::size_t close{c.SkipBalanced(open).value_or(m_Code.size() + 1) - 1};
+        std::size_t first{open + 1};
+        for (std::size_t j{first}; j <= close;)
+        {
+            if (j == close || c.Is(j, ","))
+            {
+                if (const std::optional<Declaration> decl{ParseDeclaration(m_Code, first, j, Context::Parameter)})
+                    CheckPointerNames(*decl);
+                first = j + 1;
+                ++j;
+            }
+            else if (c.Is(j, "<"))
+                j = c.SkipAngles(j).value_or(j + 1);
+            else if (c.Is(j, "(") || c.Is(j, "[") || c.Is(j, "{"))
+                j = c.SkipBalanced(j).value_or(close);
+            else
+                ++j;
+        }
+    }
+
+    // names.pointer-suffix: a raw pointer's name ends with the `suffix` (Ptr). Not for constants, arrays (a
+    // collection of pointers is named as a collection), references to pointers, or pointers to the `exempt` types
+    // (patterns: char, for C strings). Function pointers are not declarations of this form, so they never are.
+    void CheckPointerNames(const Declaration& decl)
+    {
+        if (!m_Rules.On("names.pointer-suffix") || decl.isConstexpr)
+            return;
+        const std::vector<std::string> exempt{m_Rules.List("names.pointer-suffix", "exempt")};
+        if (std::any_of(exempt.begin(), exempt.end(),
+                        [&](const std::string& pattern) { return MatchesGlob(pattern, decl.baseName); }))
+            return;
+        const std::string suffix{m_Rules.Text("names.pointer-suffix", "suffix", "Ptr")};
+        for (const Declarator& d : decl.declarators)
+        {
+            const std::string name{m_Code[d.nameIdx].text};
+            if (!d.pointer || d.reference || d.lastIdx != d.nameIdx ||
+                (name.size() > suffix.size() && name.ends_with(suffix)))
+                continue;
+            Report("names.pointer-suffix", d.nameIdx,
+                   "'" + name + "' is a pointer: name what it points to, followed by " + suffix + " (" + name + suffix +
+                       ")",
+                   {});
         }
     }
 
@@ -369,6 +540,7 @@ private:
     {
         for (const Declarator& d : decl.declarators)
             CheckDeclarator(decl, d, context);
+        CheckPointerNames(decl);
         if (context == Context::Member && decl.declarators.size() > 1)
             ReportSeveralMembers(decl);
     }
