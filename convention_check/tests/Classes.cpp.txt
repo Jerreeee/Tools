@@ -77,3 +77,14 @@ struct HelperFirst
     bool IsZero() const { return x == 0; }
     float x{};  // expect-error: a struct has its data before its functions
 };
+
+template <class T>
+class TemplateBase final : private detail::Count<CHECKED>
+{
+public:
+    TemplateBase(T* firstPtr, int count) : detail::Count<CHECKED>{count}, m_FirstPtr{firstPtr} {}  // a base's braces
+    T& First() const { return *m_FirstPtr; }  // a method after the constructor, not after a data member
+
+private:
+    T* m_FirstPtr{};
+};

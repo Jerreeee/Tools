@@ -215,7 +215,7 @@ std::vector<Member> SplitMembers(const std::vector<Token>& code, std::size_t fir
         }
         if (c.Is(i, "{"))
         {
-            const bool initItem{initList && c.IsIdent(i - 1)};
+            const bool initItem{initList && (c.IsIdent(i - 1) || c.Is(i - 1, ">"))};  // m_X{x}, Base<T>{x}
             const bool nestedType{c.Is(start, "class") || c.Is(start, "struct") || c.Is(start, "union") ||
                                   c.Is(start, "enum") || c.Is(start, "namespace") ||
                                   (c.Is(start, "inline") && c.Is(start + 1, "namespace")) ||
