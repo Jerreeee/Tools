@@ -72,17 +72,26 @@ public:
 
     /// The project root: the configuration's directory, or the `root` it names.
     const std::filesystem::path& Root() const { return m_Root; }
-    /// The project's directories, relative to the root: checked when no path is given, and read for the
-    /// project's types and files.
+    /// The project's directories, relative to the root: checked when no path is given.
     const std::vector<std::string>& Paths() const { return m_Paths; }
-    /// Whether a directory of this name is never entered (dot directories never are).
-    bool IsSkippedDir(std::string_view name) const;
+    /// The directories whose files and types the rules know about (`read`; without it the checked `paths`).
+    const std::vector<std::string>& ReadPaths() const { return m_ReadPaths.empty() ? m_Paths : m_ReadPaths; }
+    /// Whether a directory is never entered: a `skip` pattern without '/' matches its name, one with '/' its path
+    /// from the root (`relative`). Dot directories never are.
+    bool IsSkippedDir(std::string_view name, std::string_view relative) const;
+    /// Whether the file is a header: its extension is one of `extensions.headers`.
+    bool IsHeader(const std::filesystem::path& path) const;
+    /// Whether the file is checked at all: a header or a source (`extensions.sources`).
+    bool IsChecked(const std::filesystem::path& path) const;
+    /// The header extensions, in the order of the configuration (".h").
+    const std::vector<std::string>& HeaderExtensions() const { return m_HeaderExtensions; }
     /// The file of the document the rules come from, for the summary line, or empty.
     const std::string& DocumentFile() const { return m_DocumentFile; }
-    /// The indentation --fix writes inside new braces.
-    int IndentWidth() const { return m_IndentWidth; }
+    /// The indentation --fix writes inside new braces: spaces, or a tab.
+    const std::string& Indent() const { return m_Indent; }
     /// The rules for the file at `relative` (from the root, with '/'): the rules section, then every area whose
-    /// path is a prefix of it, in the order of the file. An empty path gets the rules section alone.
+    /// path pattern matches leading folders of it (MatchedPrefix), in the order of the file. An empty path gets the
+    /// rules section alone.
     Rules For(std::string_view relative) const;
 
 private:
@@ -92,12 +101,15 @@ private:
 
     std::filesystem::path m_Root{};
     std::vector<std::string> m_Paths{};
+    std::vector<std::string> m_ReadPaths{};
     std::vector<std::string> m_SkipDirs{};
+    std::vector<std::string> m_HeaderExtensions{".h", ".hh", ".hpp", ".hxx"};
+    std::vector<std::string> m_SourceExtensions{".cpp", ".cc", ".cxx"};
     std::string m_DocumentName{};
     std::string m_DocumentFile{};
-    int m_IndentWidth{4};
+    std::string m_Indent{"    "};
     Overrides m_Rules{};
-    std::vector<std::pair<std::string, Overrides>> m_Areas{};  // path prefix -> its overrides
+    std::vector<std::pair<std::string, Overrides>> m_Areas{};  // path pattern -> its overrides
 };
 
 /// The configuration file in `dir` or in the nearest directory above it, or nothing.

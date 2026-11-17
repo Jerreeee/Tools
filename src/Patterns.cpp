@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <string_view>
+#include <vector>
 
 namespace convention_check
 {
@@ -56,6 +57,46 @@ bool MatchesGlob(std::string_view pattern, std::string_view text)
         if (MatchesGlob(rest, text.substr(from)))
             return true;
     return false;
+}
+
+namespace
+{
+
+std::vector<std::string_view> Segments(std::string_view path)
+{
+    std::vector<std::string_view> out{};
+    while (!path.empty())
+    {
+        const std::size_t slash{path.find('/')};
+        out.push_back(path.substr(0, slash));
+        path = slash == std::string_view::npos ? std::string_view{} : path.substr(slash + 1);
+    }
+    return out;
+}
+
+// The most segments of `path` from `at` on that the pattern segments from `p` on match, or -1.
+int MatchSegments(const std::vector<std::string_view>& pattern, std::size_t p,
+                  const std::vector<std::string_view>& path, std::size_t at)
+{
+    if (p == pattern.size())
+        return int(at);
+    if (pattern[p] == "**")
+    {
+        int best{-1};
+        for (std::size_t skip{at}; skip <= path.size(); ++skip)
+            best = std::max(best, MatchSegments(pattern, p + 1, path, skip));
+        return best;
+    }
+    if (at == path.size() || !MatchesGlob(pattern[p], path[at]))
+        return -1;
+    return MatchSegments(pattern, p + 1, path, at + 1);
+}
+
+}  // namespace
+
+int MatchedPrefix(std::string_view pattern, std::string_view path)
+{
+    return MatchSegments(Segments(pattern), 0, Segments(path), 0);
 }
 
 bool IsNameStyle(std::string_view style) { return !CaseOf(style).empty(); }

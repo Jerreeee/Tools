@@ -3,6 +3,7 @@
 #include "Config.h"
 #include "Edits.h"
 #include "Patterns.h"
+#include "Structure.h"
 #include "Tokens.h"
 #include "Violation.h"
 
@@ -177,7 +178,8 @@ private:
                                                            "fcntl.h",     "io.h",        "direct.h",    "intrin.h",
                                                            "x86intrin.h", "immintrin.h", "emmintrin.h", "arm_neon.h"};
             const bool os{header.starts_with("sys/") ||
-                          std::find(std::begin(OS_HEADERS), std::end(OS_HEADERS), header) != std::end(OS_HEADERS)};
+                          std::find(std::begin(OS_HEADERS), std::end(OS_HEADERS), header) != std::end(OS_HEADERS) ||
+                          MatchesAny(m_Rules.List("portability.os-headers", "also"), header)};
             if (os)
                 Report("portability.os-headers", t.line,
                        "#include <" + header + ">: standard C++ only, no OS headers or intrinsics");
@@ -258,9 +260,12 @@ private:
                 Report("errors.no-throw", t.line,
                        "throw: " + m_Rules.Text("errors.no-throw", "instead", "report errors without exceptions"));
         }
+        else if (word == "const" && m_Rules.Text("const.side", "side", "west") == "east")
+            CheckWestConst(i);
         else if (word == "const")
             CheckEastConst(i);
-        else if (IsPlatformMacro(word) || word == "asm" || word == "__asm__")
+        else if (IsPlatformMacro(word) || word == "asm" || word == "__asm__" ||
+                 MatchesAny(m_Rules.List("portability.platform-macros", "also"), word))
             Report("portability.platform-macros", t.line,
                    std::string{word} + ": no compiler- or platform-specific macros or asm");
     }
@@ -316,9 +321,63 @@ private:
         const Token& constToken{m_Code[i]};
         const Token& last{m_Code[prev]};
         const std::size_t lastEnd{last.offset + last.text.size()};
-        Report("const.west", constToken.line, "east const: write const before the type (const T&)",
+        Report("const.side", constToken.line, "east const: write const before the type (const T&)",
                {{m_Code[typeStart].offset, 0, "const ", 0},
                 {lastEnd, constToken.offset + constToken.text.size() - lastEnd, "", 0}});
+    }
+
+    // The index after the type that starts at `idx` (names, `::`, template arguments, and several builtin words
+    // such as `unsigned int`), or `idx` when no type starts there.
+    std::size_t SkipType(std::size_t idx) const
+    {
+        std::size_t j{idx};
+        if (Is(j, "::"))
+            ++j;
+        while (IsIdent(j) && !IsSpecifier(m_Code[j].text))
+        {
+            ++j;
+            if (Is(j, "<"))
+            {
+                int depth{};
+                for (; j < m_Code.size(); ++j)
+                {
+                    if (Is(j, "<"))
+                        ++depth;
+                    else if (Is(j, ">") && --depth == 0)
+                        break;
+                }
+                ++j;
+            }
+            if (Is(j, "::"))
+                ++j;
+            else if (!IsIdent(j) || !IsBuiltinWord(m_Code[j - 1].text) || !IsBuiltinWord(m_Code[j].text))
+                break;
+        }
+        return j;
+    }
+
+    // East const (`T const&`, not `const T&`): a const in front of a type that is followed by a declarator.
+    void CheckWestConst(std::size_t i)
+    {
+        const std::size_t prev{Prev(i)};
+        const bool afterType{(IsIdent(prev) && !IsSpecifier(m_Code[prev].text)) ||
+                             (Is(prev, ">") && !ClosesTemplateHead(prev))};
+        const std::size_t typeEnd{SkipType(i + 1)};
+        const bool declarator{Is(typeEnd, "&") || Is(typeEnd, "*") || IsIdent(typeEnd) || Is(typeEnd, ">") ||
+                              Is(typeEnd, ",") || Is(typeEnd, ")")};
+        if (afterType || typeEnd == i + 1 || !declarator)
+            return;
+        const Token& constToken{m_Code[i]};
+        const Token& last{m_Code[typeEnd - 1]};
+        Report("const.side", constToken.line, "west const: write const after the type (T const&)",
+               {{constToken.offset, m_Code[i + 1].offset - constToken.offset, "", 0},
+                {last.offset + last.text.size(), 0, " const", 0}});
+    }
+
+    static bool MatchesAny(const std::vector<std::string>& patterns, std::string_view text)
+    {
+        return std::any_of(patterns.begin(), patterns.end(),
+                           [&](const std::string& pattern) { return MatchesGlob(pattern, text); });
     }
 
     void CheckPunct(std::size_t i)
@@ -327,7 +386,7 @@ private:
         if (t.text == "[")
         {
             if (Is(i + 1, "[") && !Is(Prev(i), "[") && IsIdent(i + 2))
-                CheckAttribute(t, m_Code[i + 2].text);
+                CheckAttributes(i + 2);
             if (Is(i + 1, "=") && (Is(i + 2, "]") || Is(i + 2, ",")))
                 Report("lambdas.no-copy-capture-default", t.line, "[=] capture: capture with [&] or list the captures");
         }
@@ -340,18 +399,39 @@ private:
             Report("const.no-top-level-pointer", t.line, "T* const: a top-level const pointer is not used");
     }
 
-    // Only the allowed attributes (the first name in `[[...]]`).
-    void CheckAttribute(const Token& t, std::string_view name)
+    // Only the allowed attributes (patterns: "noreturn", "gnu::*"): every one in `[[a, b(x), ns::c]]`, from `idx`
+    // (the first token after `[[`) to the closing `]]`.
+    void CheckAttributes(std::size_t idx)
     {
         const std::vector<std::string> allowed{m_Rules.List("attributes.allowed", "allowed")};
-        if (std::find(allowed.begin(), allowed.end(), name) != allowed.end())
-            return;
         std::string list{};
         for (const std::string& a : allowed)
             list += (list.empty() ? "[[" : ", [[") + a + "]]";
-        Report("attributes.allowed", t.line,
-               "attribute [[" + std::string{name} + "]]: " +
-                   (list.empty() ? std::string{"no attributes are used"} : "the allowed attributes are " + list));
+        std::size_t j{idx};
+        if (Is(j, "using") && IsIdent(j + 1) && Is(j + 2, ":"))
+            j += 3;  // [[using gnu: ...]]
+        while (IsIdent(j))
+        {
+            std::string name{m_Code[j].text};
+            for (++j; Is(j, "::") && IsIdent(j + 1); j += 2)
+                name += "::" + std::string{m_Code[j + 1].text};
+            if (!MatchesAny(allowed, name))
+                Report(
+                    "attributes.allowed", m_Code[idx].line,
+                    "attribute [[" + name + "]]: " +
+                        (list.empty() ? std::string{"no attributes are used"} : "the allowed attributes are " + list));
+            int depth{};
+            for (; j < m_Code.size() && (depth > 0 || (!Is(j, ",") && !Is(j, "]"))); ++j)
+            {
+                if (Is(j, "("))
+                    ++depth;
+                else if (Is(j, ")"))
+                    --depth;
+            }
+            if (!Is(j, ","))
+                return;
+            ++j;
+        }
     }
 
     // `(void)name;` or `static_cast<void>(name);` as a statement only "uses" a name to silence a warning.
@@ -494,25 +574,37 @@ private:
     {
         const std::string_view text{c.text};
         CheckToolHint(text, c.line);
-        if (text.find("@brief") != std::string_view::npos)
-            Report("comments.no-brief", c.line, "@brief: the first sentence is the brief");
+        if (HasCommand(text, '@', "brief") || HasCommand(text, '\\', "brief"))
+            Report("comments.no-brief", c.line, "brief tag: the first sentence is the brief");
         if (text.starts_with("///") || text.starts_with("/**"))
         {
-            static constexpr std::string_view COMMANDS[]{"\\brief", "\\param", "\\tparam", "\\return", "\\returns",
-                                                         "\\pre",   "\\post",  "\\note",   "\\see",    "\\throws"};
+            // comments.doxygen-style: `at` reports \param, `backslash` reports @param.
+            const bool at{m_Rules.Text("comments.doxygen-style", "style", "at") == "at"};
+            const char wrong{at ? '\\' : '@'};
+            static constexpr std::string_view COMMANDS[]{"brief", "param", "tparam", "return", "returns",
+                                                         "pre",   "post",  "note",   "see",    "throws"};
             for (const std::string_view command : COMMANDS)
             {
-                const std::size_t at{text.find(command)};
-                if (at != std::string_view::npos &&
-                    (at + command.size() >= text.size() || !IsIdentChar(text[at + command.size()])))
+                if (HasCommand(text, wrong, command))
                 {
-                    Report("comments.doxygen-at", c.line, std::string{command} + ": Doxygen commands use @");
+                    Report("comments.doxygen-style", c.line,
+                           wrong + std::string{command} + ": Doxygen commands use " + (at ? "@" : "a backslash"));
                     break;
                 }
             }
         }
         if (RefersToDocument(text))
             Report("comments.no-document-references", c.line, "comment refers to a document: write the reason itself");
+    }
+
+    // Whether `text` holds the Doxygen command `command` written with `lead` ('@' or '\\'), as a whole word.
+    static bool HasCommand(std::string_view text, char lead, std::string_view command)
+    {
+        const std::string spelled{lead + std::string{command}};
+        for (std::size_t at{text.find(spelled)}; at != std::string_view::npos; at = text.find(spelled, at + 1))
+            if (at + spelled.size() >= text.size() || !IsIdentChar(text[at + spelled.size()]))
+                return true;
+        return false;
     }
 
     // One of the configured texts that name a document, or a configured word followed by a number.

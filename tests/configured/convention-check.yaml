@@ -4,14 +4,23 @@ paths: []
 rules:
   enums.enum-class: on
   preprocessor.conditions: {allowed: [NDEBUG, "MYLIB_*"]}
-  attributes.allowed: {allowed: [nodiscard, maybe_unused]}
+  attributes.allowed: {allowed: [nodiscard, maybe_unused, "gnu::*"]}
   members.naming: {class: m_camelCase, struct: snake_case}
   classes.member-order:
     first: [KIND]
     class: [data, constructors, methods, types, constants]
     struct: [types, constants, data, constructors, methods]
-  functions.try: {prefix: Find, maybe-type-prefixes: [Maybe]}
+  classes.final: {keywords: [class, struct]}
+  functions.try: {prefix: Find, maybe-types: ["Maybe*", expected]}
+  functions.noexcept: {allowed: [destructor, swap]}
   comments.no-document-references: {paths: ["wiki/"], numbered: [TICKET]}
+  comments.doxygen-style: {style: backslash}
+  braces.if: {style: always}
+  braces.loop: {style: always}
+  const.side: {side: east}
+  init.braces: {explicit-zero-names: UPPER_SNAKE_CASE}
+  portability.os-headers: {also: [dirent.h]}
+  portability.platform-macros: {also: [__SSE2__]}
 areas:
   lib:
     enums.enum-class: off

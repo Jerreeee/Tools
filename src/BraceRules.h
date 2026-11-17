@@ -14,7 +14,7 @@ std::vector<Violation> CheckBraces(const std::vector<Token>& code, const std::ve
                                    const Rules& rules);
 
 /// Adds and removes braces until the brace rules that `rules` turns on hold, indenting new bodies by
-/// `indentWidth` spaces. Returns the fixed text and the brace violations left (normally none).
-std::string FixBraces(std::string src, const Rules& rules, int indentWidth, std::vector<Violation>& remaining);
+/// `indent` (spaces or a tab). Returns the fixed text and the brace violations left (normally none).
+std::string FixBraces(std::string src, const Rules& rules, std::string_view indent, std::vector<Violation>& remaining);
 
 }  // namespace convention_check

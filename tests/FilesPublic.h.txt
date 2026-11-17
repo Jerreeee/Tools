@@ -4,7 +4,7 @@
 #include "lab/LabTypes.h"
 #include "lab/Scenario.h"
 #include "LabApp.h"  // expect-error: not next to this file (LabApp.h is private, in lab/src/)
-#include "ecs/Ecs.h"
+#include "engine/Ecs.h"
 #include <vector>
 
 namespace lab

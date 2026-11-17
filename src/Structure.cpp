@@ -61,13 +61,6 @@ bool IsZeroLiteral(std::string_view text)
                            "0.0F", "false", "nullptr", "'\\0'"});
 }
 
-bool IsUpperSnake(std::string_view name)
-{
-    const bool letters{std::any_of(name.begin(), name.end(), [](char c) { return c >= 'A' && c <= 'Z'; })};
-    return letters && std::all_of(name.begin(), name.end(),
-                                  [](char c) { return (c >= 'A' && c <= 'Z') || IsDigit(c) || c == '_'; });
-}
-
 // Reads `code` with bounds: tokens at or after `end` match nothing.
 
 bool Cursor::Is(std::size_t idx, std::string_view text) const

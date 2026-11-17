@@ -92,10 +92,15 @@ private:
         m_Violations.push_back(std::move(v));
     }
 
-    // A class that nothing derives from and that has no virtual functions is final.
+    // A type that nothing derives from and that has no virtual functions is final, for the `keywords` (by default
+    // class).
     void CheckFinal(const TypeBody& type)
     {
-        if (m_Code[type.keywordIdx].text != "class" || type.nameIdx == type.open)
+        std::vector<std::string> keywords{m_Rules.List("classes.final", "keywords")};
+        if (keywords.empty())
+            keywords = {"class"};
+        const std::string_view keyword{m_Code[type.keywordIdx].text};
+        if (std::find(keywords.begin(), keywords.end(), keyword) == keywords.end() || type.nameIdx == type.open)
             return;
         for (std::size_t j{type.nameIdx}; j < type.open; ++j)
             if (m_Cursor.Is(j, "final"))
@@ -113,7 +118,7 @@ private:
         const std::string_view name{m_Code[type.nameIdx].text};
         if (!m_Facts.IsBaseClass(name))
             Report("classes.final", type.keywordIdx,
-                   "class " + std::string{name} +
+                   std::string{keyword} + " " + std::string{name} +
                        " is not a base class (nothing derives from it, no virtual functions): mark it final");
     }
 

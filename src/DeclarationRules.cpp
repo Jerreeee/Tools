@@ -399,7 +399,7 @@ private:
                 const std::size_t valueLast{d.initLastIdx};
                 std::string value{Slice(valueFirst, valueLast)};
                 if (valueFirst == valueLast && zeroIsBraces && IsZeroLiteral(m_Code[valueFirst].text) &&
-                    !IsUpperSnake(name))
+                    !MayWriteZero(name))
                     value = "{}";
                 else if (!(m_Code[valueFirst].text == "{" && valueLast + 1 == FindClose(valueFirst)))
                     value = "{" + value + "}";
@@ -412,7 +412,7 @@ private:
                 if (!zeroIsBraces)
                     break;  // a class type may need ()
                 const std::string inner{InnerText(d)};
-                const bool zero{IsZeroLiteral(inner) && !IsUpperSnake(name)};
+                const bool zero{IsZeroLiteral(inner) && !MayWriteZero(name)};
                 Report("init.braces", d.nameIdx, "'" + name + "' is initialised with (): write " + name + "{value}",
                        {{m_Code[d.initFirstIdx].offset, End(d.initLastIdx) - m_Code[d.initFirstIdx].offset,
                          zero ? "{}" : "{" + inner + "}", 0}});
@@ -429,7 +429,7 @@ private:
                     Report("init.auto-equals", d.nameIdx,
                            "'" + name + "' is auto: initialise it with =", std::move(edits));
                 }
-                else if (zeroIsBraces && IsZeroLiteral(inner) && !IsUpperSnake(name))
+                else if (zeroIsBraces && IsZeroLiteral(inner) && !MayWriteZero(name))
                     Report(
                         "init.braces", d.nameIdx, "'" + name + "' writes its zero: write " + name + "{}",
                         {{m_Code[d.initFirstIdx].offset, End(d.initLastIdx) - m_Code[d.initFirstIdx].offset, "{}", 0}});
@@ -465,6 +465,14 @@ private:
         }
         Report("members.one-per-declaration", decl.declarators.front().nameIdx,
                "several members in one declaration: one member per line", std::move(edits));
+    }
+
+    // Whether `name` may write its zero (`LIMIT{0}`): it follows init.braces' `explicit-zero-names` style
+    // ("UPPER_SNAKE_CASE" for constants). Without that option no name may.
+    bool MayWriteZero(std::string_view name) const
+    {
+        const std::string style{m_Rules.Text("init.braces", "explicit-zero-names")};
+        return !style.empty() && MatchesNameStyle(name, style);
     }
 
     // The text between the brackets of a Brace or Paren initialiser, trimmed.

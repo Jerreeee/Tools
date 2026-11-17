@@ -12,8 +12,11 @@
 // The configuration is .convention-check.yaml in the current directory or the nearest one above it (or --config):
 // its directory is the project root (or the `root` it names), and paths are reported relative to the root. It
 // says which rules are on and with which options (`rules`), how areas of the project change them (`areas`: path
-// prefixes), which directories hold the project (`paths`) and which are never entered (`skip`; dot directories
-// never are). A rule's `doc` option names the section of the document (`document`) its messages refer to.
+// patterns such as "tests" or "**/tests"), which directories are checked (`paths`), whose files and types the rules
+// know (`read`, by default `paths`), which are never entered (`skip`: name or path patterns; dot directories never
+// are), which files are headers and sources (`extensions`), and the indent --fix writes (`fix`). A rule's `doc`
+// option names the section of the document (`document`) its messages refer to. Files with CRLF line ends are
+// checked as if they had LF ones, and --fix keeps their CRLF.
 //
 // The rules:
 // * BraceRules: which control-flow bodies have braces. Fixable.
@@ -49,7 +52,9 @@
 #include <expected>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <ios>
+#include <map>
 #include <optional>
 #include <set>
 #include <sstream>
@@ -65,32 +70,61 @@ namespace
 namespace fs = std::filesystem;
 using namespace convention_check;
 
-std::optional<std::string> ReadFile(const fs::path& path)
+// `text` with every "\r\n" replaced by "\n" when `to` is "\n", or every "\n" by "\r\n" when it is "\r\n".
+std::string WithLineEnds(std::string_view text, std::string_view to)
+{
+    std::string out{};
+    out.reserve(text.size());
+    for (std::size_t i{}; i < text.size(); ++i)
+    {
+        if (to == "\n" && text[i] == '\r' && i + 1 < text.size() && text[i + 1] == '\n')
+            continue;
+        if (to == "\r\n" && text[i] == '\n')
+            out += '\r';
+        out += text[i];
+    }
+    return out;
+}
+
+// A file's text with "\n" line ends (the rules see no '\r'), and whether the file had "\r\n" ones.
+struct Source
+{
+    std::string text{};
+    bool crlf{};
+};
+
+std::optional<Source> ReadFile(const fs::path& path)
 {
     const std::ifstream in{path, std::ios::binary};
     if (!in)
         return std::nullopt;
     std::ostringstream text{};
     text << in.rdbuf();
-    return text.str();
+    const std::string raw{text.str()};
+    const bool crlf{raw.find("\r\n") != std::string::npos};
+    return Source{crlf ? WithLineEnds(raw, "\n") : raw, crlf};
 }
 
-bool WriteFile(const fs::path& path, std::string_view text)
+// Writes `text` (with "\n" line ends) with the line ends the file had.
+bool WriteFile(const fs::path& path, std::string_view text, bool crlf)
 {
     std::ofstream out{path, std::ios::binary | std::ios::trunc};
-    out.write(text.data(), std::streamsize(text.size()));
+    const std::string written{crlf ? WithLineEnds(text, "\r\n") : std::string{text}};
+    out.write(written.data(), std::streamsize(written.size()));
     return bool(out);
 }
 
-bool IsSource(const fs::path& path)
+// A path relative to the project root with '/', or nothing for a file outside it.
+std::string RelativePath(const fs::path& path, const Config& config)
 {
-    const fs::path ext{path.extension()};
-    return ext == ".h" || ext == ".cpp";
+    std::error_code ec{};
+    const std::string relative{fs::proximate(fs::absolute(path, ec), config.Root(), ec).generic_string()};
+    return ec || relative.starts_with("..") ? std::string{} : relative;
 }
 
 bool IsSkippedDir(const fs::path& dir, const Config& config, const std::vector<fs::path>& excludes)
 {
-    if (config.IsSkippedDir(dir.filename().string()))
+    if (config.IsSkippedDir(dir.filename().string(), RelativePath(dir, config)))
         return true;
     std::error_code ec{};
     return std::any_of(excludes.begin(), excludes.end(),
@@ -119,7 +153,7 @@ bool CollectFiles(const std::vector<fs::path>& paths, const Config& config, cons
         {
             if (it->is_directory(ec) && IsSkippedDir(it->path(), config, excludes))
                 it.disable_recursion_pending();
-            else if (it->is_regular_file(ec) && IsSource(it->path()))
+            else if (it->is_regular_file(ec) && config.IsChecked(it->path()))
                 files.push_back(it->path());
         }
     }
@@ -135,19 +169,11 @@ struct Project
     ProjectFiles files{};
 };
 
-// A path relative to the project root with '/', or nothing for a file outside it.
-std::string RelativePath(const fs::path& path, const Config& config)
-{
-    std::error_code ec{};
-    const std::string relative{fs::proximate(fs::absolute(path, ec), config.Root(), ec).generic_string()};
-    return ec || relative.starts_with("..") ? std::string{} : relative;
-}
-
-// The configuration's project directories that exist.
-std::vector<fs::path> ProjectRoots(const Config& config)
+// Those of the directories `dirs` (relative to the root) that exist.
+std::vector<fs::path> ExistingDirs(const Config& config, const std::vector<std::string>& dirs)
 {
     std::vector<fs::path> roots{};
-    for (const std::string& dir : config.Paths())
+    for (const std::string& dir : dirs)
     {
         std::error_code ec{};
         const fs::path path{config.Root() / dir};
@@ -157,26 +183,52 @@ std::vector<fs::path> ProjectRoots(const Config& config)
     return roots;
 }
 
-// The project's files and what they say about its types, and the `extra` files' types.
+// The module of a file under a public include directory: "libs/net/include/net/Socket.h" is in module libs/net,
+// whose scope is net (the folder after `includeDir` repeats the module's name). Adds it to `modules`.
+void AddModule(std::string_view relative, std::string_view includeDir,
+               std::map<std::string, std::string, std::less<>>& modules)
+{
+    std::vector<std::string_view> folders{};
+    for (std::string_view rest{relative}; !rest.empty();)
+    {
+        const std::size_t slash{rest.find('/')};
+        folders.push_back(rest.substr(0, slash));
+        rest = slash == std::string_view::npos ? std::string_view{} : rest.substr(slash + 1);
+    }
+    for (std::size_t i{1}; i + 2 < folders.size(); ++i)
+    {
+        if (folders[i] != includeDir || folders[i + 1] != folders[i - 1])
+            continue;
+        std::string dir{};
+        for (std::size_t k{}; k < i; ++k)
+            dir += (k == 0 ? "" : "/") + std::string{folders[k]};
+        modules.try_emplace(std::string{folders[i - 1]}, dir);
+    }
+}
+
+// The project's files (the configuration's `read` directories) and what they say about its types, and the
+// `extra` files' types.
 Project CollectProject(const Config& config, const std::vector<fs::path>& extra)
 {
     std::vector<fs::path> files{};
-    CollectFiles(ProjectRoots(config), config, {}, files);
+    CollectFiles(ExistingDirs(config, config.ReadPaths()), config, {}, files);
+    const Rules rules{config.For({})};
     Project project{};
+    project.files.includeDir = rules.Text("includes.modules", "include-dir", "include");
+    project.files.sourceDir = rules.Text("includes.modules", "source-dir", "src");
+    project.files.headerExtensions = config.HeaderExtensions();
     for (const fs::path& path : files)
     {
         const std::string relative{RelativePath(path, config)};
         project.files.paths.insert(relative);
-        if (path.extension() == ".h")
+        if (config.IsHeader(path))
             project.files.headerNames.insert(path.filename().string());
-        const std::string top{relative.substr(0, relative.find('/'))};
-        if (relative.starts_with(top + "/include/" + top + "/"))
-            project.files.scopes.insert(top);
+        AddModule(relative, project.files.includeDir, project.files.modules);
     }
     files.insert(files.end(), extra.begin(), extra.end());
     for (const fs::path& path : files)
-        if (const std::optional<std::string> src{ReadFile(path)})
-            project.facts.Collect(Split(Tokenize(*src)).code);
+        if (const std::optional<Source> src{ReadFile(path)})
+            project.facts.Collect(Split(Tokenize(src->text)).code);
     return project;
 }
 
@@ -201,10 +253,10 @@ std::vector<Violation> CheckSource(std::string_view src, std::string_view path, 
 }
 
 // The braces, then the declarations and token rules, each until nothing fixable is left (or a few passes).
-std::string FixSource(std::string src, const TypeFacts& facts, const Rules& rules, int indentWidth)
+std::string FixSource(std::string src, const TypeFacts& facts, const Rules& rules, std::string_view indent)
 {
     std::vector<Violation> remaining{};
-    src = FixBraces(std::move(src), rules, indentWidth, remaining);
+    src = FixBraces(std::move(src), rules, indent, remaining);
     for (int pass{}; pass < 4; ++pass)
     {
         std::vector<Edit> edits{};
@@ -232,7 +284,7 @@ void Print(const fs::path& path, std::string_view relative, const std::vector<Vi
 int RunCheck(const Config& config, std::vector<fs::path> paths, const std::vector<fs::path>& excludes, bool fix)
 {
     if (paths.empty())
-        paths = ProjectRoots(config);
+        paths = ExistingDirs(config, config.Paths());
     if (paths.empty())
     {
         std::fprintf(stderr, "convention_check: nothing to check (no PATH, and no existing `paths` in the "
@@ -247,7 +299,7 @@ int RunCheck(const Config& config, std::vector<fs::path> paths, const std::vecto
     std::size_t fixedFiles{};
     for (const fs::path& path : files)
     {
-        const std::optional<std::string> src{ReadFile(path)};
+        const std::optional<Source> src{ReadFile(path)};
         if (!src)
         {
             std::fprintf(stderr, "convention_check: cannot read %s\n", path.string().c_str());
@@ -255,13 +307,13 @@ int RunCheck(const Config& config, std::vector<fs::path> paths, const std::vecto
         }
         const std::string relative{RelativePath(path, config)};
         const Rules rules{config.For(relative)};
-        std::vector<Violation> violations{CheckSource(*src, relative, rules, project)};
+        std::vector<Violation> violations{CheckSource(src->text, relative, rules, project)};
         if (fix && !violations.empty())
         {
-            const std::string fixed{FixSource(*src, project.facts, rules, config.IndentWidth())};
-            if (fixed != *src)
+            const std::string fixed{FixSource(src->text, project.facts, rules, config.Indent())};
+            if (fixed != src->text)
             {
-                if (!WriteFile(path, fixed))
+                if (!WriteFile(path, fixed, src->crlf))
                 {
                     std::fprintf(stderr, "convention_check: cannot write %s\n", path.string().c_str());
                     return 2;
@@ -295,14 +347,14 @@ int RunTestExpect(const Config& config, const std::vector<fs::path>& files, std:
     std::vector<std::string> sources{};
     for (const fs::path& path : files)
     {
-        const std::optional<std::string> src{ReadFile(path)};
+        const std::optional<Source> src{ReadFile(path)};
         if (!src)
         {
             std::fprintf(stderr, "convention_check: cannot read %s\n", path.string().c_str());
             return 2;
         }
-        project.facts.Collect(Split(Tokenize(*src)).code);
-        sources.push_back(*src);
+        project.facts.Collect(Split(Tokenize(src->text)).code);
+        sources.push_back(src->text);
     }
     const Rules rules{config.For(playedPath.empty() ? area : playedPath)};
     int failures{};
@@ -340,26 +392,26 @@ int RunTestExpect(const Config& config, const std::vector<fs::path>& files, std:
 
 int RunTestFix(const Config& config, const fs::path& inputPath, const fs::path& expectedPath)
 {
-    const std::optional<std::string> input{ReadFile(inputPath)};
-    const std::optional<std::string> expected{ReadFile(expectedPath)};
+    const std::optional<Source> input{ReadFile(inputPath)};
+    const std::optional<Source> expected{ReadFile(expectedPath)};
     if (!input || !expected)
     {
         std::fprintf(stderr, "convention_check: cannot read the --test-fix files\n");
         return 2;
     }
     Project project{};
-    project.facts.Collect(Split(Tokenize(*input)).code);
+    project.facts.Collect(Split(Tokenize(input->text)).code);
     const Rules rules{config.For({})};
-    const std::string fixed{FixSource(*input, project.facts, rules, config.IndentWidth())};
+    const std::string fixed{FixSource(input->text, project.facts, rules, config.Indent())};
     const std::vector<Violation> remaining{CheckSource(fixed, {}, rules, project)};
     Print(inputPath, {}, remaining, rules);
-    if (fixed == *expected && remaining.empty())
+    if (fixed == expected->text && remaining.empty())
     {
         std::printf("convention_check --test-fix: passed\n");
         return 0;
     }
     std::istringstream got{fixed};
-    std::istringstream want{*expected};
+    std::istringstream want{expected->text};
     std::string gotLine{};
     std::string wantLine{};
     for (int line{1};; ++line)

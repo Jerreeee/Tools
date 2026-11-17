@@ -1,0 +1,4 @@
+// expect-error: plays libs/net/source/socket_pool.cc: not PascalCase (Codec.test.cc would be checked as Codec)
+namespace net
+{
+}  // namespace net

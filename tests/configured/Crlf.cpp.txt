@@ -1,0 +1,15 @@
+// CRLF line ends (kept by .gitattributes): a macro with line continuations parses as it does with LF.
+#define CHECK(x) \
+    do \
+    { \
+        if (!(x)) \
+            Fail(); \
+    } while (false)
+
+void F(int x)
+{
+    if (x)  // expect-error: a single statement has no braces (and the line number is right)
+    {
+        CHECK(x);
+    }
+}
