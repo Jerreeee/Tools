@@ -1,6 +1,6 @@
 #pragma once
 // The rules about class bodies: `final` (classes.final) and the order of sections and members
-// (classes.public-first, classes.member-order).
+// (classes.friends-first, classes.public-first, classes.member-order).
 #include "Config.h"
 #include "Tokens.h"
 #include "TypeFacts.h"

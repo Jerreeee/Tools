@@ -153,13 +153,31 @@ private:
         return (isStruct ? "a struct has " : "in a section of a class, ") + out;
     }
 
-    MemberKind Classify(const Member& member, std::string_view className) const
+    // The first token of a member's declaration, past `template <...>` and attributes.
+    std::size_t DeclarationStart(const Member& member) const
     {
         std::size_t i{member.first};
         if (m_Cursor.Is(i, "template") && m_Cursor.Is(i + 1, "<"))
             i = m_Cursor.SkipAngles(i + 1).value_or(member.last);
         while (m_Cursor.Is(i, "[") && m_Cursor.Is(i + 1, "["))
             i = m_Cursor.SkipBalanced(i).value_or(member.last);
+        return i;
+    }
+
+    // A friend declaration that grants another class or function access: not a hidden friend, which the type
+    // defines itself (`friend bool operator==(A, A) = default;`, `friend Vec2 operator+(Vec2 a, Vec2 b) { ... }`).
+    bool IsAccessFriend(const Member& member) const
+    {
+        if (!m_Cursor.Is(DeclarationStart(member), "friend") || member.hasBody)
+            return false;
+        const bool isDefinition{member.last >= 2 && m_Cursor.Is(member.last - 2, "=") &&
+                                (m_Cursor.Is(member.last - 1, "default") || m_Cursor.Is(member.last - 1, "delete"))};
+        return !isDefinition;
+    }
+
+    MemberKind Classify(const Member& member, std::string_view className) const
+    {
+        std::size_t i{DeclarationStart(member)};
         if (m_Cursor.Is(i, "friend") || m_Cursor.Is(i, "static_assert"))
             return MemberKind::Other;
         if (m_Cursor.Is(i, "class") || m_Cursor.Is(i, "struct") || m_Cursor.Is(i, "union") || m_Cursor.Is(i, "enum") ||
@@ -234,12 +252,15 @@ private:
                m_Cursor.Is(idx + 1, ":");
     }
 
-    // Public first (classes.public-first); then the configured order in every section (classes.member-order).
+    // Friends that grant access first, in a private section (classes.friends-first); then public first
+    // (classes.public-first); then the configured order in every section (classes.member-order).
     void CheckOrder(const TypeBody& type)
     {
         const std::string_view className{type.nameIdx == type.open ? std::string_view{} : m_Code[type.nameIdx].text};
         const bool isStruct{m_Code[type.keywordIdx].text != "class"};
         bool inPublic{isStruct};
+        bool inPrivate{!isStruct};
+        bool hasOtherMembers{};  // a member before which no friend that grants access may come
         bool nonPublicHasMembers{};
         MemberKind highest{MemberKind::First};
         std::vector<std::string_view> constants{};  // names of the constants so far
@@ -251,6 +272,7 @@ private:
                 if (!IsLabel(j))
                     continue;
                 inPublic = m_Cursor.Is(j, "public");
+                inPrivate = m_Cursor.Is(j, "private");
                 highest = MemberKind::First;
                 if (inPublic && nonPublicHasMembers)
                     Report("classes.public-first", j,
@@ -259,6 +281,19 @@ private:
             }
             // Past the member, and past its body: labels inside a nested type belong to that type.
             scanFrom = member.hasBody ? m_Cursor.SkipBalanced(member.last).value_or(type.close) : member.last + 1;
+            if (IsAccessFriend(member))
+            {
+                if (hasOtherMembers)
+                    Report("classes.friends-first", member.first,
+                           "friend declaration after other members: the friends that grant access open the type, in "
+                           "a private section of their own");
+                else if (!inPrivate)
+                    Report("classes.friends-first", member.first,
+                           "friend declaration outside a private section: the friends that grant access open the "
+                           "type, in a private section of their own");
+                continue;
+            }
+            hasOtherMembers = true;
             const MemberKind kind{Classify(member, className)};
             if (kind == MemberKind::Other)
                 continue;

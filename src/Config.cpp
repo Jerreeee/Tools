@@ -100,7 +100,11 @@ constexpr RuleInfo RULES[]{
      "the order of members in a section: `first` (names that always lead), and the order for `class` and `struct` "
      "of types, constants, constructors, methods, data",
      "first:list class:list struct:list"},
-    {"classes.public-first", "the public section comes first", ""},
+    {"classes.friends-first",
+     "friend declarations that grant access (not hidden friends, which have a body or are defaulted) open the type, "
+     "in a private section",
+     ""},
+    {"classes.public-first", "the public section comes first, after the friends of classes.friends-first", ""},
     {"files.name-case",
      "the naming style of file names up to their first '.' (`case`, \"PascalCase\"), except the "
      "names that match one of `exceptions` (patterns: main.cpp)",
