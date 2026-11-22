@@ -2,6 +2,10 @@
 // Every line whose comment carries the expect marker must be reported, and no other line.
 class Ordered final
 {
+private:
+    friend void Swap(Ordered& a, Ordered& b);
+    friend class OrderedBuilder;
+
 public:
     using Id = std::uint32_t;
     static constexpr int LIMIT{4};
@@ -12,7 +16,8 @@ public:
     ~Ordered();
     int Count() const;
     bool operator==(const Ordered&) const = default;
-    friend void Swap(Ordered& a, Ordered& b);
+    friend bool operator<(const Ordered&, const Ordered&) = default;  // a hidden friend is part of the interface
+    friend Ordered operator+(Ordered a, Ordered b) { return a; }
 
 private:
     class Inner final
@@ -87,4 +92,46 @@ public:
 
 private:
     T* m_FirstPtr{};
+};
+
+class ImplicitPrivateFriend final
+{
+    friend class Builder;  // the start of a class is private
+
+public:
+    int Count() const;
+};
+
+template <class T>
+class TemplateFriend final
+{
+private:
+    template <class>
+    friend class TemplateFriend;
+
+public:
+    T* First() const;
+};
+
+class LateFriend final
+{
+public:
+    int Count() const;
+
+private:
+    friend class Builder;  // expect-error: friends open the type
+    int m_Count{};
+};
+
+class PublicFriend final
+{
+public:
+    friend class Builder;  // expect-error: in a private section
+    int Count() const;
+};
+
+struct StructFriend
+{
+    friend class Builder;  // expect-error: a struct starts public
+    float x{};
 };

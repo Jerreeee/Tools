@@ -8,11 +8,13 @@ struct Stats
 
 class Lookups final
 {
+private:
+    friend void swap(Lookups& a, Lookups& b) noexcept;
+
 public:
     Lookups(const Lookups&) = default;
     Lookups(Lookups&& other) noexcept;
     Lookups& operator=(Lookups&& other) noexcept;
-    friend void swap(Lookups& a, Lookups& b) noexcept;
     ~Lookups() noexcept;  // expect-error: a destructor is noexcept already
     int Count() const noexcept;  // expect-error: an ordinary function
     Item* TryFind(int key) const;

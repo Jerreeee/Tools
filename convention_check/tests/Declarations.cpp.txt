@@ -16,6 +16,9 @@ struct Defaulted
 
 class Members final
 {
+private:
+    friend class World;
+
 public:
     Members(Pool& pool) : m_Map{pool, 1}, m_Alias{pool, 2}, m_Count{3} {}
     int Count() const { return m_Count; }
@@ -31,7 +34,6 @@ private:
     {
         A,
     };
-    friend class World;
     static constexpr int MAX{4};
     static constexpr int ZERO{0};  // a named constant states its value
     Members() = default;

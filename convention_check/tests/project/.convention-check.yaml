@@ -24,6 +24,7 @@ rules:
   braces.if: {doc: "3.1.2 rule 1"}
   braces.loop: {doc: "3.1.2 rules 2 and 3"}
   braces.do: {doc: "3.1.2"}
+  classes.friends-first: {doc: "3.2"}
   classes.public-first: {doc: "3.2"}
   classes.member-order:
     doc: "3.2"
