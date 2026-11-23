@@ -43,6 +43,11 @@ struct Point  // expect-error: classes.final covers structs here
 struct Base final
 {
 };
+struct Tag final {};  // an empty type may be on one line here
+template <class T>
+struct Opt final
+{};
+struct Small final { int x{}; };  // expect-error: a type with members is still never on one line
 
 class Holder final
 {
