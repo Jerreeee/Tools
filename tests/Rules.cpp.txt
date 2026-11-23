@@ -46,7 +46,7 @@ enum Kind  // expect-error
     A,
 };
 enum class Small { One, Two };  // expect-error: on one line
-struct Tag {};  // expect-error: on one line
+struct Tag {};  // expect-error: on one line (an empty type too, unless `empty: allowed`)
 struct Point
 {
     float x{};

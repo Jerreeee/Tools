@@ -60,7 +60,10 @@ constexpr RuleInfo RULES[]{
      "allowed:list"},
     {"lambdas.no-copy-capture-default", "no [=] capture", ""},
     {"names.no-void-cast", "no (void)name; to silence a warning", ""},
-    {"types.not-on-one-line", "a type definition is not written on one line", ""},
+    {"types.not-on-one-line",
+     "a type definition is not written on one line; an empty type (struct Tag {};) is an error too unless `empty` is "
+     "allowed (error, the default, or allowed)",
+     "empty:text"},
     {"structs.plain-data", "a struct has no private or protected members", ""},
     {"comments.no-tool-hints", "no comments that steer a tool (NOLINT, IWYU pragma, clang-format off)", ""},
     {"comments.no-brief", "no brief tag: the first sentence is the brief", ""},
@@ -139,6 +142,7 @@ std::string_view AllowedValues(std::string_view id, std::string_view option)
         {"includes.modules/own-headers", "quotes|angle"},
         {"includes.modules/scoped-everywhere", "on|off"},
         {"includes.modules/third-party-quotes", "error|allowed"},
+        {"types.not-on-one-line/empty", "error|allowed"},
     };
     const std::string key{std::string{id} + "/" + std::string{option}};
     for (const auto& [name, values] : CHOICES)

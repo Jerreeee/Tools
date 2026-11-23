@@ -456,8 +456,7 @@ private:
             return;
         // the name, with members: x, x.y, p->y
         for (++j; (Is(j, ".") || Is(j, "->")) && IsIdent(j + 1); j += 2)
-        {
-        }
+        {}
         if (start != i && Is(j, ")"))
             ++j;
         if (Is(j, ";"))
@@ -504,7 +503,8 @@ private:
                    "C-style cast: write float(x) between arithmetic types, a named cast otherwise");
     }
 
-    // A type is never written on one line; a struct has no private or protected members.
+    // A type is never written on one line (an empty one may be, with `empty: allowed`); a struct has no private or
+    // protected members.
     void CheckTypeDefinition(std::size_t i)
     {
         const bool isStruct{m_Code[i].text == "struct" && !Is(Prev(i), "enum")};
@@ -541,7 +541,8 @@ private:
                        "struct with " + std::string{m_Code[j].text} +
                            " members: a struct is plain data; make it a class");
         }
-        if (j < m_Code.size() && m_Code[j].line == m_Code[open].line)
+        const bool emptyAllowed{j == open + 1 && m_Rules.Text("types.not-on-one-line", "empty", "error") == "allowed"};
+        if (j < m_Code.size() && m_Code[j].line == m_Code[open].line && !emptyAllowed)
             Report("types.not-on-one-line", m_Code[i].line,
                    "type on one line: put the braces and every member on their own lines");
     }

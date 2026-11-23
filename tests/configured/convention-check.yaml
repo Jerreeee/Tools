@@ -19,6 +19,7 @@ rules:
   braces.loop: {style: always}
   const.side: {side: east}
   init.braces: {explicit-zero-names: UPPER_SNAKE_CASE}
+  types.not-on-one-line: {empty: allowed}
   portability.os-headers: {also: [dirent.h]}
   portability.platform-macros: {also: [__SSE2__]}
 areas:
