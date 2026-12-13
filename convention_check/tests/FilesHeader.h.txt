@@ -1,0 +1,19 @@
+// expect-error: plays app/src/bad_name.h: the file name is not PascalCase
+#include <vector>  // expect-error: a header starts with #pragma once
+
+namespace app
+{
+using namespace std;  // expect-error: never in a header
+using namespace std::chrono_literals;  // expect-error: nor a namespace inside std
+using namespace ecs;
+inline void F()
+{
+    using namespace std;  // expect-error: also not inside a function in a header
+}
+namespace detail
+{
+}  // namespace detail
+}  // namespace app
+namespace  // expect-error: an anonymous namespace belongs in a .cpp
+{
+}  // namespace

@@ -1,0 +1,19 @@
+// Fixture for convention_check --test-expect --area tests (not compiled): test code may use platform code and its
+// own macros (CONVENTIONS 6, 2.8), and may throw. Every other rule still applies.
+#include <sys/wait.h>
+#include <unistd.h>
+#define CHECK(cond) Check(cond)
+#ifdef GAME_TESTS_FORK
+#endif
+#if defined(__unix__) || defined(__APPLE__)
+#endif
+#define NDEBUG  // expect-error: never in a source file, tests included
+const char* fn{__PRETTY_FUNCTION__};
+void Fail() { throw std::runtime_error{"no"}; }
+
+[[maybe_unused]] int unused{};  // expect-error
+enum Kind  // expect-error
+{
+    A,
+};
+float b{1.f};  // expect-error

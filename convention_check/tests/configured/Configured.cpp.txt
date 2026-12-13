@@ -1,0 +1,88 @@
+// Fixture for convention_check --test-expect --area lib with configured/convention-check.yaml (not compiled): the
+// options of that configuration, not the project's.
+#include <dirent.h>  // expect-error: an OS header added with `also`
+#if MYLIB_DEBUG && !defined(NDEBUG)
+#endif
+#if ECS_FAST  // expect-error: only NDEBUG and MYLIB_* may switch code here
+#endif
+#if __SSE2__  // expect-error: a platform macro added with `also` (and not an allowed condition)
+#endif
+
+enum Plain  // enums.enum-class is off in the area lib
+{
+    A,
+};
+
+[[nodiscard]] int Count();
+[[maybe_unused]] int Spare();
+[[noreturn]] void Stop();  // expect-error: not an allowed attribute here
+[[gnu::cold]] void Rare();
+[[nodiscard, deprecated]] int Old();  // expect-error: every attribute is checked, not only the first
+[[clang::noinline]] void Hot();  // expect-error: only gnu::* of the namespaced ones
+
+class Widget final
+{
+public:
+    int m_count{};
+    int m_Total{};  // expect-error: a class's data members are m_camelCase here
+    Widget();
+    void Draw();
+    using Size = int;
+    static constexpr int LIMIT{0};
+    int m_late{};  // expect-error: data members come first in a class here
+};
+
+struct Point  // expect-error: classes.final covers structs here
+{
+    static constexpr int KIND{1};
+    float x_pos{};
+    float yPos{};  // expect-error: a struct's data members are snake_case here
+    int total{0};  // expect-error: only UPPER_SNAKE_CASE names may write their zero
+};
+
+struct Base final
+{
+};
+struct Tag final {};  // an empty type may be on one line here
+template <class T>
+struct Opt final
+{};
+struct Small final { int x{}; };  // expect-error: a type with members is still never on one line
+
+class Holder final
+{
+public:
+    Holder(Holder&& other) noexcept;  // expect-error: only destructors and swap may be noexcept here
+    ~Holder() noexcept;
+    void swap(Holder& other) noexcept;
+    void Swap() noexcept;  // expect-error: Swap is not swap
+};
+
+Maybe<int> FindSlot(int key);
+MaybeSlot FindNamed(int key);
+std::expected<int, int> FindValue(int key);
+int* FindPointer(int key);
+std::optional<int> FindOptional(int key);  // expect-error: maybe-types replaces the defaults here
+int FindCount(int key);  // expect-error: a Find name returns a pointer or a maybe type
+int TryCount(int key);
+
+int const& Ref();
+const int& WestRef();  // expect-error: east const here
+
+/// \param x the value
+/// @param y  expect-error: Doxygen commands use a backslash here
+void Commands(int x, int y);
+
+void Fail(int x)
+{
+    if (x)  // expect-error: every body has braces here
+        throw 1;  // expect-error: errors.no-throw is on in the area lib
+    while (x)
+    {
+        --x;
+    }
+}
+
+// The reason is in wiki/Design.  expect-error: a configured document path
+// TICKET 12 explains this.  expect-error: a configured numbered word
+// docs/ and CONVENTIONS.md name nothing here.

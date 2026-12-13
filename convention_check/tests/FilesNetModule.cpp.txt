@@ -1,0 +1,10 @@
+// Plays libs/net/src/Socket.cpp, in the nested module libs/net (scope net).
+#include "net/Socket.h"
+#include "Socket.h"  // expect-error: not next to this file (Socket.h is public: "net/Socket.h")
+
+namespace net
+{
+}  // namespace net
+namespace game  // expect-error: libs/net/ is namespace net
+{
+}  // namespace game

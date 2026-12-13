@@ -1,0 +1,4 @@
+# A misspelt rule: the configuration is refused, with the line.
+rules:
+  enums.enum-class: on
+  enums.enum-klass: on

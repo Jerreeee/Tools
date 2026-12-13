@@ -1,0 +1,48 @@
+// Fixture for convention_check --test-fix (not compiled): --fix on this file must give FixExpected.cpp.txt.
+void Fix()
+{
+    if (count == 0)
+    {
+        return;
+    }
+
+    if (alive)
+        Update();
+    else
+    {
+        Remove();
+    }
+
+    for (int y{}; y < rows; ++y)
+        for (int x{}; x < cols; ++x)
+        {
+            Clear(x, y);
+            Mark(x, y);
+        }
+
+    for (const Entity e : entities)
+        if (IsAlive(e))
+            Update(e);
+        else
+            Remove(e);
+
+    if (alive)
+        if (visible)
+            Draw();  // trailing comment
+
+    for (int y{}; y < rows; ++y)
+    {
+        for (int x{}; x < cols; ++x)
+        {
+            Plot(x, y);
+        }
+    }
+
+    for (const Entity e : entities)
+        if (IsAlive(e))
+            Update(e);
+        else
+        {
+            Remove(e);
+        }
+}

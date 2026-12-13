@@ -1,0 +1,8 @@
+#pragma once
+// Plays libs/net/inc/net/Buffer.hpp: with scoped-everywhere off, a public header includes its neighbour by name.
+#include "Socket.hpp"
+#include <net/Socket.hpp>
+
+namespace net
+{
+}  // namespace net

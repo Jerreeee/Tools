@@ -1,0 +1,201 @@
+// Fixture for convention_check --test-expect (not compiled): brace initialisation (CONVENTIONS 4.1, 4.1.1, 4.1.3)
+// and one member per declaration (3.4). Every line whose comment carries the expect marker must be reported, and no
+// other line.
+
+class NeedsPool final  // no default constructor: members of this type are set by their owner's constructor
+{
+public:
+    NeedsPool(Pool& pool, int size);
+    NeedsPool(const NeedsPool&) = delete;
+};
+using PoolAlias = ns::NeedsPool;
+struct Defaulted
+{
+    Defaulted(int size = 4);
+};
+
+class Members final
+{
+private:
+    friend class World;
+
+public:
+    Members(Pool& pool) : m_Map{pool, 1}, m_Alias{pool, 2}, m_Count{3} {}
+    int Count() const { return m_Count; }
+    void Set(int count);
+
+private:
+    using Map = std::map<int, int>;
+    struct Nested
+    {
+        int value;  // expect-error: members of nested types are checked too
+    };
+    enum class Kind
+    {
+        A,
+    };
+    static constexpr int MAX{4};
+    static constexpr int ZERO{0};  // a named constant states its value
+    Members() = default;
+    Members& operator=(const Members&) = delete;
+    bool operator==(const Members&) const = default;
+    virtual void Run() = 0;
+    auto Get() -> int { return m_Count; }
+    template <class T>
+    T As() const;
+    int m_Count{};
+    int m_Missing;  // expect-error: no initialiser
+    std::vector<int> m_Values;  // expect-error
+    std::function<void(int)> m_Callback;  // expect-error
+    NeedsPool m_Map;  // no default constructor: the constructor sets it
+    NeedsPool* m_MapPtr;  // expect-error: a pointer does have a default
+    PoolAlias m_Alias;  // the same, through an alias
+    Defaulted m_Defaulted;  // expect-error: every parameter has a default
+    World& m_World;  // a reference
+    const Settings& m_Settings;
+    static int s_Instances;  // declared here, defined in the .cpp
+    static inline int s_Count{};
+    int m_Bits : 3;  // a bit-field
+    int m_Equals = 5;  // expect-error: = in a member
+    float m_X{}, m_Y{};  // expect-error: two members in one declaration
+    int m_Plain{0};  // expect-error: zero is {}
+    Entity* m_Target{nullptr};  // expect-error
+    ColumnIdx m_Column{0};  // a value passed to a constructor, not the zero
+    std::vector<int> m_One{0};  // one element
+    std::uint32_t m_Version{1};
+    std::array<int, 3> m_Array;  // expect-error
+    int m_Raw[4];  // expect-error
+    int m_After;  // expect-error: found after the nested types and the constructor's initialiser list
+};
+
+int Members::s_Instances{};
+std::uint32_t Members::s_Defined = 0;  // expect-error: a static member defined at namespace scope
+int g_Missing;  // expect-error: namespace scope
+static int s_FileLocal;  // expect-error
+thread_local int tl_Counter;  // expect-error
+inline int g_Inline{};
+extern int g_Declared;
+constexpr int LIMIT{4};
+void Declared(int x);
+int Function(int x);
+namespace fs = std::filesystem;
+using namespace std::literals;
+namespace outer::inner
+{
+int g_Nested;  // expect-error: in a namespace
+}  // namespace outer::inner
+namespace
+{
+NeedsPool* g_Pool;  // expect-error: a pointer to a type without a default constructor still gets {}
+}  // namespace
+
+void Locals(int x, bool flag = false, World* worldPtr = nullptr)  // default arguments use =
+{
+    int a;  // expect-error
+    int b{};
+    int c = 5;  // expect-error
+    int d(5);  // expect-error: () for a built-in type
+    float e{0.0f};  // expect-error
+    bool f{false};  // expect-error
+    const char* g{nullptr};  // expect-error
+    std::size_t h{0};  // expect-error
+    std::vector<int> items(count);  // () for a count: allowed (4.1.3)
+    std::string line(80, '-');
+    std::lock_guard lock(mutex);
+    std::vector<int> list = {1, 2};  // expect-error
+    Config config = {.seed = 9, .fields = 0};  // expect-error: = before the designated initialisers
+    Config other{.seed = 9, .fields = 0};
+    auto it = map.find(key);
+    auto& ref = value;
+    const auto& [first, second] = pair;
+    auto copy{value};  // expect-error: auto uses =
+    const auto list2{Make()};  // expect-error
+    Item& item = items[0];  // expect-error: a reference too
+    const Vec2 p = a + b;  // expect-error
+    float mx{}, my{};  // components of one value: locals may share a declaration (3.5)
+    World w;  // expect-error
+    extern int g_Shared;
+    static int counter;  // expect-error
+    int Helper(int);  // a function declaration
+    Foo vexing();
+    for (int i = 0; i < 3; ++i)  // expect-error: the for init too
+        Use(i);
+    for (std::size_t p; (p = Next()) != 0;)  // expect-error
+        Use(p);
+    for (int i{}; i < 3; ++i)
+        Use(i);
+    for (const Item& it : items)
+        Use(it);
+    for (;;)
+        break;
+    if (flag)
+    {
+        int nested;  // expect-error: in a nested block
+        Use(nested);
+    }
+    x = 5;
+    a.b = c;
+    Call(x);
+    std::cout << x;
+    ++x;
+    x++;
+    p->value = 3;
+    ns::Call<int>(x);
+    return;
+}
+
+auto lambda = [&](int v)
+{
+    int inside;  // expect-error: lambda bodies are checked
+    return v;
+};
+
+void Callbacks()
+{
+    Each(
+        [&](Entity e)
+        {
+            Entity copy = e;  // expect-error: a lambda passed as an argument
+            Use(copy);
+        });
+}
+
+int Array()
+{
+    int values[3]{1, 2, 3};
+    int zeroes[3]{};
+    return values[0];
+}
+
+auto Trailing() -> std::vector<int>
+{
+    std::vector<int> result;  // expect-error: a function with a trailing return type
+    return result;
+}
+
+// 2.3: the keyword decides how data members are named.
+class KeywordClass final
+{
+public:
+    int count{};  // expect-error: a class's members are m_PascalCase, public ones too
+    int m_Visible{};
+
+private:
+    static constexpr int LIMIT{3};
+    int m_lower{};  // expect-error: PascalCase after m_
+    static int s_Shared;  // statics are named by clang-tidy
+};
+struct KeywordStruct
+{
+    int m_Count{};  // expect-error: a struct's members have no prefix
+    int Count{};  // expect-error: camelCase
+    int snake_case{};  // expect-error
+    float x{};
+    World& world;
+    static inline int s_Instances{};
+};
+union KeywordUnion
+{
+    int asInt;
+    float AsFloat;
+};
