@@ -1,0 +1,12 @@
+#pragma once
+// Plays lab/include/lab/Public.h, a public header of the lab.
+#include "LabTypes.h"  // expect-error: a public header includes its neighbours by their scoped path too
+#include "lab/LabTypes.h"
+#include "lab/Scenario.h"
+#include "LabApp.h"  // expect-error: not next to this file (LabApp.h is private, in lab/src/)
+#include "engine/Ecs.h"
+#include <vector>
+
+namespace lab
+{
+}  // namespace lab

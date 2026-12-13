@@ -1,0 +1,19 @@
+#include <net/Socket.hpp>
+#include "net/Buffer.hpp"  // expect-error: plays libs/net/source/Socket.cc: own headers are in angle brackets here
+#include <net/Buffer.hpp>
+#include <shared/Log.hpp>  // a public header of shared/, which is read but not checked
+#include "Pool.hpp"  // a private header next to the file
+#include "imgui.h"  // third-party headers may be in quotes here
+#include "Buffer.hpp"  // expect-error: Buffer.hpp is a project header, and not next to this file
+#include <vector>
+
+namespace net
+{
+enum Plain  // expect-error: enums.enum-class is on outside the tests
+{
+    A,
+};
+}  // namespace net
+namespace game  // expect-error: libs/net/ is namespace net
+{
+}  // namespace game

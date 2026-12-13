@@ -1,0 +1,14 @@
+// Plays libs/net/tests/SocketTests.cc: the area "**/tests" turns enums.enum-class off, and the namespace pattern
+// "**/tests" (*_types) matches more folders than libs/net.
+#include <net/Socket.hpp>
+
+enum Plain
+{
+    A,
+};
+namespace net_types
+{
+}  // namespace net_types
+namespace helpers  // expect-error: tests use anonymous namespaces and *_types
+{
+}  // namespace helpers

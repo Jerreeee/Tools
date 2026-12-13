@@ -1,0 +1,4 @@
+# LF line endings on every platform, also where this folder is a submodule (Git for Windows would check out CRLF).
+* text=auto eol=lf
+# The fixture that tests convention_check on CRLF files keeps its CRLF.
+tests/configured/Crlf.cpp.txt text eol=crlf

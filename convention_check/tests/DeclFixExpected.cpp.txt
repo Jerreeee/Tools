@@ -1,0 +1,40 @@
+// Fixture for convention_check --test-fix (not compiled): --fix on this file must give DeclFixExpected.cpp.txt.
+class Members final
+{
+    int m_Missing{};
+    int m_Raw[4]{};
+    int m_Equals{5};
+    // a position
+    float m_X{};
+    float m_Y{};
+    std::uint64_t m_Seen{};
+    std::uint64_t m_Handled{};
+    Entity* m_TargetPtr{};
+};
+
+void Locals(const Item& from)
+{
+    int a{};
+    int c{5};
+    int d{7};
+    float e{};
+    std::size_t z{};
+    std::vector<int> list{1, 2};
+    Config config{.seed = 9};
+    auto copy = from;
+    const Vec2 p{from.at +
+                   Offset(from)};
+    for (int i{}; i < 3; ++i)
+        if (i == 1)
+            Use(i);
+}
+
+void EastConst(const std::vector<int>& a, Record* recordsPtr, std::uint64_t* wordsPtr)
+{
+    for (const int v : a)
+        Use(v);
+    const Record& r{recordsPtr[0]};
+    const std::atomic_ref<std::uint64_t> word{wordsPtr[0]};
+    const ns::Map<int, ns::Item>::Entry* entryPtr{Find(r)};
+    Use(r, word, entryPtr);
+}

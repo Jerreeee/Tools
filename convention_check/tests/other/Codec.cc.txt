@@ -1,0 +1,6 @@
+#include <vector>  // expect-error: plays libs/net/source/sub/Codec.cc, whose own header net/sub/Codec.hpp comes first
+#include <net/sub/Codec.hpp>
+
+namespace net
+{
+}  // namespace net

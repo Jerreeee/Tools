@@ -1,0 +1,4 @@
+// Plays libs/net/source/main.cc: main.cc is an exception to files.name-case.
+namespace net
+{
+}  // namespace net

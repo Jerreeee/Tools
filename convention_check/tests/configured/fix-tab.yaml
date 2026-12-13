@@ -1,0 +1,7 @@
+# --fix with braces always, east const and a tab indent. Used with FixTabInput.cpp.txt / FixTabExpected.cpp.txt.
+paths: []
+fix: {indent: tab}
+rules:
+  braces.if: {style: always}
+  braces.loop: {style: always}
+  const.side: {side: east}

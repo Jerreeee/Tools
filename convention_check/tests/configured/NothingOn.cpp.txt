@@ -1,0 +1,42 @@
+// Fixture for convention_check --test-expect with configured/nothing-on.yaml (not compiled): every line breaks a
+// rule of the project, but no rule is on, so nothing may be reported.
+#pragma warning(disable : 4100)
+#include <windows.h>
+#if _WIN32
+#endif
+
+enum Plain
+{
+    A,
+};
+
+class Widget
+{
+    int count = 0;
+    float Ratio(.5);
+};
+
+struct Pair { int a, b; };
+
+[[nodiscard]] int Count() noexcept;
+int TryCount(int key);
+int GetValue();
+
+void F(int x)
+{
+    (void)x;
+    int const* p = new int{};
+    delete p;
+    auto g = [=] { return (float)x; };
+    if (x)
+    {
+        g();
+    }
+    for (int i = 0; i < 3; ++i)
+        if (i)
+            g();
+        else
+            F(i);
+    throw 1;
+}
+/// \brief NOLINT see docs/CONVENTIONS.md
