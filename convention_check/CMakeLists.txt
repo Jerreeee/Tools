@@ -25,7 +25,8 @@ add_executable(convention_check
   src/TypeFacts.cpp
   src/FunctionRules.cpp
   src/ClassRules.cpp
-  src/FileRules.cpp)
+  src/FileRules.cpp
+  src/SizeRules.cpp)
 target_compile_features(convention_check PRIVATE cxx_std_23)
 
 if(CONVENTION_CHECK_BUILD_TESTS)
@@ -89,6 +90,30 @@ if(CONVENTION_CHECK_BUILD_TESTS)
   add_test(NAME convention_check_fix_tab
     COMMAND convention_check --config ${CONVENTION_CONFIGURED}/fix-tab.yaml --test-fix
             ${CONVENTION_CONFIGURED}/FixTabInput.cpp.txt ${CONVENTION_CONFIGURED}/FixTabExpected.cpp.txt)
+  # The size rules: small limits, and allowances for the files the fixtures play (sized/).
+  set(CONVENTION_SIZED ${CONVENTION_FIXTURES}/sized)
+  add_test(NAME convention_check_sizes
+    COMMAND convention_check --config ${CONVENTION_SIZED}/.convention-check.yaml --test-expect --path game/src/Sized.cpp
+            ${CONVENTION_SIZED}/Sizes.cpp.txt)
+  add_test(NAME convention_check_sizes_header
+    COMMAND convention_check --config ${CONVENTION_SIZED}/.convention-check.yaml --test-expect
+            --path game/include/game/Big.h ${CONVENTION_SIZED}/BigHeader.h.txt)
+  # Warnings alone leave the exit code 0; an error makes it 1 (the fixture over its file limit).
+  add_test(NAME convention_check_sizes_warnings_pass
+    COMMAND convention_check --config ${CONVENTION_SIZED}/.convention-check.yaml ${CONVENTION_SIZED}/game)
+  add_test(NAME convention_check_sizes_errors_fail
+    COMMAND convention_check --config ${CONVENTION_SIZED}/.convention-check.yaml ${CONVENTION_SIZED}/game_errors)
+  set_tests_properties(convention_check_sizes_errors_fail PROPERTIES WILL_FAIL TRUE)
+  add_test(NAME convention_check_sizes_baseline
+    COMMAND convention_check --config ${CONVENTION_SIZED}/.convention-check.yaml --size-baseline
+            ${CONVENTION_SIZED}/game_errors)
+  set_tests_properties(convention_check_sizes_baseline PROPERTIES PASS_REGULAR_EXPRESSION
+    "- {path: game_errors/src/Long.cpp, function: \"Long\", lines: 6, reason: \"existing. not yet reviewed\"}")
+  add_test(NAME convention_check_bad_allowance
+    COMMAND convention_check --config ${CONVENTION_SIZED}/bad-allowance.yaml --test-expect
+            ${CONVENTION_CONFIGURED}/NothingOn.cpp.txt)
+  set_tests_properties(convention_check_bad_allowance PROPERTIES
+    PASS_REGULAR_EXPRESSION "line 4: an allowance for a class has no size 'lines'")
   # A configuration with a mistake is refused, with the line.
   add_test(NAME convention_check_bad_rule
     COMMAND convention_check --config ${CONVENTION_CONFIGURED}/bad-rule.yaml --test-expect

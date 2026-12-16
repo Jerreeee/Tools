@@ -1,6 +1,7 @@
 #pragma once
 // The configuration file, .convention-check.yaml: where the project's files are, which rules are on and with which
-// options, and how areas of the project (path prefixes) change them. A rule the file does not turn on is off.
+// options, how areas of the project (path prefixes) change them, and which sizes over the limits it allows. A rule
+// the file does not turn on is off.
 #include "Yaml.h"
 
 #include <expected>
@@ -30,6 +31,29 @@ struct RuleInfo
 
 /// Every rule, in the order --list-rules prints them.
 std::span<const RuleInfo> AllRules();
+
+/// What a size allowance is for: a whole file, a function, or a class (or struct or union).
+enum class SizeKind
+{
+    File,
+    Function,
+    Class,
+};
+
+/// An entry of `size-allowances`: a file, function or class whose size the owner allows over a limit of the sizes
+/// rules. `sizes` holds the measures it allows and how far (lines and nesting for a function, functions and data
+/// for a class, lines for a file); a measure it does not name keeps the limit. Code within an approved allowance is
+/// not reported; any other listed code over a limit is a warning, not an error.
+struct SizeAllowance
+{
+    std::string path{};  // relative to the root, with '/'
+    SizeKind kind{};
+    std::string name{};  // the function or class as convention_check names it; empty for a file
+    std::vector<std::pair<std::string, int>> sizes{};
+    std::string reason{};
+    bool approved{};
+    int line{};  // in the configuration
+};
 
 /// One rule's settings: whether it is on, and its options as written in the configuration.
 struct RuleSettings
@@ -87,6 +111,8 @@ public:
     const std::vector<std::string>& HeaderExtensions() const { return m_HeaderExtensions; }
     /// The file of the document the rules come from, for the summary line, or empty.
     const std::string& DocumentFile() const { return m_DocumentFile; }
+    /// The sizes the owner allows over the limits (`size-allowances`), in the order of the file.
+    const std::vector<SizeAllowance>& SizeAllowances() const { return m_SizeAllowances; }
     /// The indentation --fix writes inside new braces: spaces, or a tab.
     const std::string& Indent() const { return m_Indent; }
     /// The rules for the file at `relative` (from the root, with '/'): the rules section, then every area whose
@@ -110,6 +136,7 @@ private:
     std::string m_Indent{"    "};
     Overrides m_Rules{};
     std::vector<std::pair<std::string, Overrides>> m_Areas{};  // path pattern -> its overrides
+    std::vector<SizeAllowance> m_SizeAllowances{};
 };
 
 /// The configuration file in `dir` or in the nearest directory above it, or nothing.
