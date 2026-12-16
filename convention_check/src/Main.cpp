@@ -3,8 +3,10 @@
 //
 //   convention_check [--config FILE] [--fix] [--exclude PATH]... [PATH...]
 //                                       no PATH: the configuration's paths
+//   convention_check [--config FILE] --size-baseline [PATH...]
+//                                       size-allowances entries for every size over a limit today
 //   convention_check [--config FILE] --test-expect [--area DIR | --path PATH] FILE...
-//                                       lines marked expect-error must be exactly the reported ones
+//                                       lines marked expect-error / expect-warning must be exactly the reported ones
 //   convention_check [--config FILE] --test-fix INPUT EXPECTED
 //                                       --fix on INPUT must give EXPECTED
 //   convention_check --list-rules       every rule, with its options
@@ -26,10 +28,13 @@
 //   keyword. Fixable.
 // * FunctionRules: Try and Get names, noexcept. ClassRules: final, the order in a class.
 // * FileRules: file names, #pragma once, the order and spelling of includes, namespaces.
+// * SizeRules: the length and nesting of functions, the members of classes, the lines of files. Over a limit is an
+//   error, unless `size-allowances` lists the code: then it is a warning (or nothing, within an approved allowance).
 //   What the rules know about the project's types (TypeFacts) is collected from all its files first.
 //
 // --area gives a fixture file the rules of that area; --path makes it the file at that path (file rules
-// included). Exit code: 0 clean, 1 violations found or a test failed, 2 usage, configuration or I/O error.
+// included). Exit code: 0 clean, 1 violations found or a test failed, 2 usage, configuration or I/O error. Size
+// warnings are printed as "path:line: warning: ..." and leave the exit code 0: they ask the owner, they do not fail.
 //
 // --fix rewrites the files in place: braces first, then declarations and east const. It keeps the indentation right
 // for code that clang-format already formatted; run clang-format on the fixed files afterwards, and build: a value
@@ -41,6 +46,7 @@
 #include "Edits.h"
 #include "FileRules.h"
 #include "FunctionRules.h"
+#include "SizeRules.h"
 #include "TokenRules.h"
 #include "Tokens.h"
 #include "TypeFacts.h"
@@ -57,6 +63,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -232,9 +239,18 @@ Project CollectProject(const Config& config, const std::vector<fs::path>& extra)
     return project;
 }
 
-// Every violation of one source text, in line order. `path` is relative to the root; empty: no file rules.
+// Whether the file at `path` is a header: its extension is one of the project's header extensions.
+bool IsHeaderPath(std::string_view path, const Project& project)
+{
+    const std::string extension{fs::path{path}.extension().string()};
+    const std::vector<std::string>& headers{project.files.headerExtensions};
+    return std::find(headers.begin(), headers.end(), extension) != headers.end();
+}
+
+// Every violation of one source text, in line order. `path` is relative to the root; empty: no file rules, and no
+// size allowances.
 std::vector<Violation> CheckSource(std::string_view src, std::string_view path, const Rules& rules,
-                                   const Project& project)
+                                   const Project& project, std::span<const SizeAllowance> allowances)
 {
     const SplitTokens tokens{Split(Tokenize(src))};
     std::vector<Violation> all{CheckBraces(tokens.code, tokens.comments, rules)};
@@ -248,6 +264,9 @@ std::vector<Violation> CheckSource(std::string_view src, std::string_view path, 
         const std::vector<Violation> fileRules{CheckFileRules(path, tokens.code, project.files, rules)};
         all.insert(all.end(), fileRules.begin(), fileRules.end());
     }
+    const std::vector<Violation> sizes{
+        CheckSizes(MeasureSizes(src, tokens.code, IsHeaderPath(path, project), rules), path, allowances)};
+    all.insert(all.end(), sizes.begin(), sizes.end());
     std::stable_sort(all.begin(), all.end(), [](const Violation& a, const Violation& b) { return a.line < b.line; });
     return all;
 }
@@ -278,7 +297,8 @@ void Print(const fs::path& path, std::string_view relative, const std::vector<Vi
 {
     const std::string name{relative.empty() ? path.string() : std::string{relative}};
     for (const Violation& v : violations)
-        std::printf("%s:%d: %s%s\n", name.c_str(), v.line, v.message.c_str(), rules.Suffix(v.rule).c_str());
+        std::printf("%s:%d: %s%s%s\n", name.c_str(), v.line, v.warning ? "warning: " : "", v.message.c_str(),
+                    rules.Suffix(v.rule).c_str());
 }
 
 int RunCheck(const Config& config, std::vector<fs::path> paths, const std::vector<fs::path>& excludes, bool fix)
@@ -296,6 +316,7 @@ int RunCheck(const Config& config, std::vector<fs::path> paths, const std::vecto
         return 2;
     const Project project{CollectProject(config, files)};
     std::size_t total{};
+    std::size_t warnings{};
     std::size_t fixedFiles{};
     for (const fs::path& path : files)
     {
@@ -307,7 +328,7 @@ int RunCheck(const Config& config, std::vector<fs::path> paths, const std::vecto
         }
         const std::string relative{RelativePath(path, config)};
         const Rules rules{config.For(relative)};
-        std::vector<Violation> violations{CheckSource(src->text, relative, rules, project)};
+        std::vector<Violation> violations{CheckSource(src->text, relative, rules, project, config.SizeAllowances())};
         if (fix && !violations.empty())
         {
             const std::string fixed{FixSource(src->text, project.facts, rules, config.Indent())};
@@ -320,11 +341,14 @@ int RunCheck(const Config& config, std::vector<fs::path> paths, const std::vecto
                 }
                 std::printf("fixed %s\n", path.string().c_str());
                 ++fixedFiles;
-                violations = CheckSource(fixed, relative, rules, project);
+                violations = CheckSource(fixed, relative, rules, project, config.SizeAllowances());
             }
         }
         Print(path, relative, violations, rules);
-        total += violations.size();
+        const auto warned =
+            std::count_if(violations.begin(), violations.end(), [](const Violation& v) { return v.warning; });
+        warnings += std::size_t(warned);
+        total += violations.size() - std::size_t(warned);
     }
     if (fixedFiles > 0)
         std::printf("convention_check: fixed %zu file(s); run clang-format on them and build\n", fixedFiles);
@@ -333,10 +357,39 @@ int RunCheck(const Config& config, std::vector<fs::path> paths, const std::vecto
         const std::string document{config.DocumentFile().empty() ? std::string{} : " (" + config.DocumentFile() + ")"};
         std::printf("convention_check: %zu violation(s) of the coding conventions%s\n", total, document.c_str());
     }
+    if (warnings > 0)
+        std::printf("convention_check: %zu size warning(s), allowed in the configuration's size-allowances for now: "
+                    "they do not fail the check; ask the owner about them, never restructure on your own\n",
+                    warnings);
     return total > 0 ? 1 : 0;
 }
 
-// Every line containing "expect-error" must be reported, and nothing else. The type facts come from the fixtures,
+// Prints a size-allowances entry for every file, function and class over a size limit today, at its size today.
+int RunSizeBaseline(const Config& config, std::vector<fs::path> paths)
+{
+    if (paths.empty())
+        paths = ExistingDirs(config, config.Paths());
+    std::vector<fs::path> files{};
+    if (paths.empty() || !CollectFiles(paths, config, {}, files))
+        return 2;
+    const Project project{CollectProject(config, {})};
+    std::printf("size-allowances:\n");
+    for (const fs::path& path : files)
+    {
+        const std::optional<Source> src{ReadFile(path)};
+        if (!src)
+            return 2;
+        const std::string relative{RelativePath(path, config)};
+        const std::vector<SizeFinding> findings{MeasureSizes(src->text, Split(Tokenize(src->text)).code,
+                                                             IsHeaderPath(relative, project), config.For(relative))};
+        for (const std::string& entry : AllowanceEntries(findings, relative))
+            std::printf("%s\n", entry.c_str());
+    }
+    return 0;
+}
+
+// Every line containing "expect-error" must be reported as an error, every line containing "expect-warning" as a
+// warning, and nothing else. The type facts come from the fixtures,
 // the project files from the configuration's paths. `playedPath`: the file each fixture plays (empty: none, no
 // file rules); `area`: the area whose rules apply when there is none.
 int RunTestExpect(const Config& config, const std::vector<fs::path>& files, std::string_view area,
@@ -361,27 +414,33 @@ int RunTestExpect(const Config& config, const std::vector<fs::path>& files, std:
     for (std::size_t i{}; i < files.size(); ++i)
     {
         const std::string fixture{files[i].string()};
-        std::set<int> expected{};
+        std::set<std::pair<int, bool>> expected{};  // line, warning
         for (const Token& t : Tokenize(sources[i]))
-            if ((t.kind == TokenKind::Comment || t.kind == TokenKind::Preprocessor) &&
-                t.text.find("expect-error") != std::string_view::npos)
-                expected.insert(t.line);
-        std::set<int> reported{};
-        for (const Violation& v : CheckSource(sources[i], playedPath, rules, project))
         {
-            reported.insert(v.line);
-            if (!expected.contains(v.line))
+            if (t.kind != TokenKind::Comment && t.kind != TokenKind::Preprocessor)
+                continue;
+            if (t.text.find("expect-error") != std::string_view::npos)
+                expected.insert({t.line, false});
+            if (t.text.find("expect-warning") != std::string_view::npos)
+                expected.insert({t.line, true});
+        }
+        std::set<std::pair<int, bool>> reported{};
+        for (const Violation& v : CheckSource(sources[i], playedPath, rules, project, config.SizeAllowances()))
+        {
+            reported.insert({v.line, v.warning});
+            if (!expected.contains({v.line, v.warning}))
             {
-                std::printf("%s:%d: unexpected: %s%s\n", fixture.c_str(), v.line, v.message.c_str(),
-                            rules.Suffix(v.rule).c_str());
+                std::printf("%s:%d: unexpected %s: %s%s\n", fixture.c_str(), v.line, v.warning ? "warning" : "error",
+                            v.message.c_str(), rules.Suffix(v.rule).c_str());
                 ++failures;
             }
         }
-        for (const int line : expected)
+        for (const auto& [line, warning] : expected)
         {
-            if (!reported.contains(line))
+            if (!reported.contains({line, warning}))
             {
-                std::printf("%s:%d: expected an error, none reported\n", fixture.c_str(), line);
+                std::printf("%s:%d: expected %s, none reported\n", fixture.c_str(), line,
+                            warning ? "a warning" : "an error");
                 ++failures;
             }
         }
@@ -403,7 +462,7 @@ int RunTestFix(const Config& config, const fs::path& inputPath, const fs::path& 
     project.facts.Collect(Split(Tokenize(input->text)).code);
     const Rules rules{config.For({})};
     const std::string fixed{FixSource(input->text, project.facts, rules, config.Indent())};
-    const std::vector<Violation> remaining{CheckSource(fixed, {}, rules, project)};
+    const std::vector<Violation> remaining{CheckSource(fixed, {}, rules, project, {})};
     Print(inputPath, {}, remaining, rules);
     if (fixed == expected->text && remaining.empty())
     {
@@ -443,6 +502,7 @@ int ListRules()
 int Usage()
 {
     std::fprintf(stderr, "usage: convention_check [--config FILE] [--fix] [--exclude PATH]... [PATH...]\n"
+                         "       convention_check [--config FILE] --size-baseline [PATH...]\n"
                          "       convention_check [--config FILE] --test-expect [--area DIR | --path PATH] FILE...\n"
                          "       convention_check [--config FILE] --test-fix INPUT EXPECTED\n"
                          "       convention_check --list-rules\n");
@@ -494,6 +554,8 @@ int main(int argc, char** argv)
                    ? Usage()
                    : RunTestExpect(*config, {args.begin() + std::ptrdiff_t(first), args.end()}, area, path);
     }
+    if (!args.empty() && args.front() == "--size-baseline")
+        return RunSizeBaseline(*config, {args.begin() + 1, args.end()});
     if (!args.empty() && args.front() == "--test-fix")
         return args.size() != 3 ? Usage() : RunTestFix(*config, args[1], args[2]);
 

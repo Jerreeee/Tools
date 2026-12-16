@@ -16,6 +16,7 @@ struct Violation
     std::string_view rule{};  // the rule's id ("enums.enum-class")
     std::string message{};  // without the rule's suffix (Rules::Suffix)
     std::vector<Edit> edits{};  // what --fix changes, for the rules other than the braces; empty: not fixable
+    bool warning{};  // a size the configuration allows for now (size-allowances): reported, does not fail the check
     // The fields below are only used by the brace rules, which --fix repairs in passes of its own.
     bool addBraces{};  // else: remove them
     std::size_t keywordIdx{};
