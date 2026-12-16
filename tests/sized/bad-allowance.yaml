@@ -1,0 +1,4 @@
+# A size allowance that names a size its kind does not have.
+size-allowances:
+  - {path: game/src/Sized.cpp, function: Listed, lines: 6, reason: "existing; not yet reviewed"}
+  - {path: game/src/Sized.cpp, class: Wide, lines: 4, reason: "existing; not yet reviewed"}

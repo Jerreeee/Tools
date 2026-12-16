@@ -127,6 +127,20 @@ constexpr RuleInfo RULES[]{
      "directories:map files:map"},
     {"namespaces.no-anonymous-in-header", "no anonymous namespace in a header", ""},
     {"namespaces.no-using-std-in-header", "no using namespace std in a header", ""},
+    {"sizes.function",
+     "a function body has at most `lines` physical lines (the lines that hold only its braces not counted) and nests "
+     "control flow at most `nesting` deep; lambdas and local classes count towards the function they are in; over a "
+     "limit is an error, or a warning when size-allowances lists the function",
+     "lines:text nesting:text"},
+    {"sizes.class",
+     "a class, struct or union has at most `functions` member functions (constructors and operators included, not "
+     "deleted ones) and `data` non-static data members; its nested types count on their own; over a limit is an "
+     "error, or a warning when size-allowances lists the class",
+     "functions:text data:text"},
+    {"sizes.file",
+     "a file has at most `source-lines` (a source) or `header-lines` (a header) physical lines; over a limit is an "
+     "error, or a warning when size-allowances lists the file",
+     "source-lines:text header-lines:text"},
 };
 
 constexpr std::string_view MEMBER_GROUPS[]{"types", "constants", "constructors", "methods", "data"};
@@ -212,6 +226,12 @@ std::optional<std::string> CheckValues(std::string_view id, const YamlNode& opti
             if (!known)
                 return At(value) + std::string{id} + "." + name + " is one of " + std::string{choices};
         }
+        const bool number{
+            !value.text.empty() && value.text.size() < 7 &&
+            std::all_of(value.text.begin(), value.text.end(), [](char c) { return c >= '0' && c <= '9'; })};
+        if (id.starts_with("sizes.") && name != "doc" &&
+            (!number || value.text.find_first_not_of('0') == std::string::npos))
+            return At(value) + std::string{id} + "." + name + " is a whole number above 0";
         if (id == "classes.final" && name == "keywords")
         {
             for (const std::string& keyword : Texts(value))
@@ -275,6 +295,92 @@ std::expected<std::vector<std::pair<std::string, YamlNode>>, std::string> ReadOv
     std::vector<std::pair<std::string, YamlNode>> out{};
     for (const auto& [id, value] : node.Entries())
         out.emplace_back(id, value);
+    return out;
+}
+
+// The measures an allowance of each kind may name.
+std::vector<std::string_view> Measures(SizeKind kind)
+{
+    switch (kind)
+    {
+        case SizeKind::File:
+            return {"lines"};
+        case SizeKind::Function:
+            return {"lines", "nesting"};
+        default:
+            return {"functions", "data"};
+    }
+}
+
+// One entry of size-allowances: {path: P, function: F | class: C, <measure>: N, ..., reason: R, approved: yes}.
+std::expected<SizeAllowance, std::string> ReadAllowance(const YamlNode& node)
+{
+    const std::string schema{"a size allowance is {path: P, function: F or class: C (neither: the file), the sizes "
+                             "allowed (lines, nesting; functions, data; a file: lines), reason: R, approved: yes or no "
+                             "(optional)}"};
+    if (node.kind != YamlKind::Map)
+        return std::unexpected{At(node) + schema};
+    SizeAllowance allowance{};
+    allowance.line = node.line;
+    for (const auto& [key, value] : node.Entries())
+    {
+        if (value.kind != YamlKind::Scalar)
+            return std::unexpected{At(value) + key + " is a text: " + schema};
+        if (key == "path")
+            allowance.path = value.text;
+        else if (key == "function" || key == "class")
+        {
+            if (!allowance.name.empty())
+                return std::unexpected{At(value) + "an allowance names a function or a class, not both"};
+            allowance.kind = key == "function" ? SizeKind::Function : SizeKind::Class;
+            allowance.name = value.text;
+        }
+        else if (key == "reason")
+            allowance.reason = value.text;
+        else if (key == "approved" && (value.text == "yes" || value.text == "no"))
+            allowance.approved = value.text == "yes";
+        else if (key == "lines" || key == "nesting" || key == "functions" || key == "data")
+        {
+            const bool number{
+                !value.text.empty() && value.text.size() < 7 &&
+                std::all_of(value.text.begin(), value.text.end(), [](char c) { return c >= '0' && c <= '9'; })};
+            if (!number)
+                return std::unexpected{At(value) + key + " is a whole number"};
+            allowance.sizes.emplace_back(key, std::stoi(value.text));
+        }
+        else
+            return std::unexpected{At(value) + "unknown or malformed key '" + key + "': " + schema};
+    }
+    if (allowance.path.empty() || allowance.reason.empty() || allowance.sizes.empty())
+        return std::unexpected{At(node) + "an allowance has a path, at least one size and a reason: " + schema};
+    const std::vector<std::string_view> measures{Measures(allowance.kind)};
+    for (const auto& [measure, size] : allowance.sizes)
+        if (std::find(measures.begin(), measures.end(), measure) == measures.end())
+            return std::unexpected{At(node) + "an allowance for a " +
+                                   std::string{allowance.kind == SizeKind::File       ? "file"
+                                               : allowance.kind == SizeKind::Function ? "function"
+                                                                                      : "class"} +
+                                   " has no size '" + measure + "'"};
+    return allowance;
+}
+
+std::expected<std::vector<SizeAllowance>, std::string> ReadAllowances(const YamlNode& node)
+{
+    if (node.kind != YamlKind::List)
+        return std::unexpected{At(node) + "size-allowances is a list of allowances"};
+    std::vector<SizeAllowance> out{};
+    for (const YamlNode& item : node.items)
+    {
+        std::expected<SizeAllowance, std::string> allowance{ReadAllowance(item)};
+        if (!allowance)
+            return std::unexpected{allowance.error()};
+        const bool duplicate{std::any_of(
+            out.begin(), out.end(), [&](const SizeAllowance& a)
+            { return a.path == allowance->path && a.kind == allowance->kind && a.name == allowance->name; })};
+        if (duplicate)
+            return std::unexpected{At(item) + "a second allowance for the same file, function or class"};
+        out.push_back(std::move(*allowance));
+    }
     return out;
 }
 
@@ -359,7 +465,7 @@ std::expected<Config, std::string> Config::Load(const std::filesystem::path& fil
         return std::unexpected{where + yaml.error()};
     if (yaml->kind != YamlKind::Map)
         return std::unexpected{where + "the file is a map (root, paths, read, skip, extensions, document, fix, rules, "
-                                       "areas)"};
+                                       "areas, size-allowances)"};
 
     Config config{};
     std::error_code ec{};
@@ -417,6 +523,13 @@ std::expected<Config, std::string> Config::Load(const std::filesystem::path& fil
                 return std::unexpected{where + rules.error()};
             config.m_Rules = std::move(*rules);
         }
+        else if (key == "size-allowances")
+        {
+            std::expected<std::vector<SizeAllowance>, std::string> allowances{ReadAllowances(value)};
+            if (!allowances)
+                return std::unexpected{where + allowances.error()};
+            config.m_SizeAllowances = std::move(*allowances);
+        }
         else if (key == "areas" && value.kind == YamlKind::Map)
         {
             for (const auto& [prefix, overrides] : value.Entries())
@@ -430,7 +543,7 @@ std::expected<Config, std::string> Config::Load(const std::filesystem::path& fil
         else
             return std::unexpected{where + At(value) + "unknown or malformed key '" + key +
                                    "' (root: text, paths: list, read: list, skip: list, extensions: map, document: "
-                                   "map, fix: map, rules: map, areas: map)"};
+                                   "map, fix: map, rules: map, areas: map, size-allowances: list)"};
     }
     return config;
 }

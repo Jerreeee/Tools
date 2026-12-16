@@ -1,0 +1,155 @@
+// expect-error: 1xx lines, over the limit of 60 for a source, and no allowance for the file
+// Fixture for convention_check --test-expect (not compiled): the size rules (sizes.*) with the limits and allowances
+// of sized/.convention-check.yaml. Played as game/src/Sized.cpp.
+namespace game
+{
+
+int Short()
+{
+    return 1;
+}
+
+int Unlisted()  // expect-error: 6 lines, over 5, no allowance
+{
+    int a{1};
+    int z{0};
+    int b{2};
+    // a comment line counts: lines are physical
+
+    return a + b;
+}
+
+int Listed()  // expect-warning: 6 lines, listed at 6, not yet reviewed
+{
+    int a{1};
+    int z{0};
+    int b{2};
+    int c{3};
+    int d{4};
+    return a + b + c + d;
+}
+
+int Approved()  // within its approved allowance of 7: nothing
+{
+    int a{1};
+    int b{2};
+    int c{3};
+    int d{4};
+    int e{5};
+    return a + b + c + d + e;
+}
+
+int Grown()  // expect-warning: 7 lines, past its approved allowance of 6
+{
+    int a{1};
+    int z{0};
+    int b{2};
+    int c{3};
+    int d{4};
+    int e{5};
+    return a + b + c + d + e;
+}
+
+void Chain(int x)  // an else-if chain is one level, a block none: nesting 2
+{
+    if (x == 1)
+        x = 2;
+    else if (x == 2)
+    {
+        {
+            for (int i{}; i < x; ++i)
+                x += i;
+        }
+    }
+}
+
+void Deep(int x)  // expect-error: nesting 3
+{
+    for (int i{}; i < x; ++i)
+        while (x > 0)
+            if (x == 3)
+                --x;
+}
+
+void WithLambda(int x)  // expect-error: a lambda's body continues the nesting of the function it is in: 3
+{
+    if (x > 0)
+    {
+        const auto each = [&](int y) {
+            for (int i{}; i < y; ++i)
+                if (i == 2)
+                    return;
+        };
+    }
+}
+
+class Holder final
+{
+public:
+    int Long() const  // expect-warning: 6 lines, named Holder::Long, listed
+    {
+        int a{1};
+        int z{0};
+        int b{2};
+        int c{3};
+        int d{4};
+        return a + b + c + d;
+    }
+
+    void operator()()  // expect-warning: named Holder::operator(), listed
+    {
+        int a{1};
+        int z{0};
+        int b{2};
+        int c{3};
+        int d{4};
+        m_Total = a + b + c + d;
+    }
+
+private:
+    int m_Total{};
+};
+
+class Wide final  // expect-warning: 4 member functions, listed at 4
+{
+public:
+    Wide() = default;
+    Wide(const Wide&) = delete;  // deleted functions do not count
+    void Run(int x);
+    int Count() const;
+    ECS_NAME("Wide");  // a macro is no member function
+    static constexpr int LIMIT{4};  // nor are constants data members
+    int Size() const { return m_Size; }
+
+private:
+    int m_Size{};
+};
+
+void Wide::Run(int x)  // expect-warning: nesting 3, listed
+{
+    if (x > 0)
+        for (int i{}; i < x; ++i)
+            if (i == 1)
+                return;
+}
+
+struct Record  // expect-error: 3 data members, over 2
+{
+    int a{};
+    int b{};
+    float c{};
+    static int s_Count;
+};
+
+struct Outer
+{
+    struct Inner  // 3 data members, within its approved allowance
+    {
+        int a{};
+        int b{};
+        int c{};
+    };
+    Inner inner{};
+};
+
+}  // namespace game
