@@ -130,16 +130,16 @@ constexpr RuleInfo RULES[]{
     {"sizes.function",
      "a function body has at most `lines` physical lines (the lines that hold only its braces not counted) and nests "
      "control flow at most `nesting` deep; lambdas and local classes count towards the function they are in; over a "
-     "limit is an error, or a warning when size-allowances lists the function",
+     "limit is an error, unless size-allowances allows the function that measure",
      "lines:text nesting:text"},
     {"sizes.class",
      "a class, struct or union has at most `functions` member functions (constructors and operators included, not "
      "deleted ones) and `data` non-static data members; its nested types count on their own; over a limit is an "
-     "error, or a warning when size-allowances lists the class",
+     "error, unless size-allowances allows the class that measure",
      "functions:text data:text"},
     {"sizes.file",
      "a file has at most `source-lines` (a source) or `header-lines` (a header) physical lines; over a limit is an "
-     "error, or a warning when size-allowances lists the file",
+     "error, unless size-allowances allows the file its lines",
      "source-lines:text header-lines:text"},
 };
 
@@ -312,18 +312,48 @@ std::vector<std::string_view> Measures(SizeKind kind)
     }
 }
 
-// One entry of size-allowances: {path: P, function: F | class: C, <measure>: N, ..., reason: R, approved: yes}.
+// The measures of an allowance: `allow: [measure, ...]`, at least one, each one its kind has.
+std::expected<std::vector<std::string>, std::string> ReadMeasures(const YamlNode& value, SizeKind kind,
+                                                                  const std::string& schema)
+{
+    if (value.kind != YamlKind::List || value.items.empty())
+        return std::unexpected{At(value) + "allow is a list of at least one measure: " + schema};
+    const std::vector<std::string_view> measures{Measures(kind)};
+    std::vector<std::string> out{};
+    for (const YamlNode& item : value.items)
+    {
+        if (item.kind != YamlKind::Scalar || std::find(measures.begin(), measures.end(), item.text) == measures.end())
+            return std::unexpected{At(item) + "an allowance for a " +
+                                   std::string{kind == SizeKind::File       ? "file"
+                                               : kind == SizeKind::Function ? "function"
+                                                                            : "class"} +
+                                   " has no measure '" + item.text + "': " + schema};
+        out.push_back(item.text);
+    }
+    return out;
+}
+
+// One entry of size-allowances: {path: P, function: F | class: C, allow: [measure, ...], reason: R}.
 std::expected<SizeAllowance, std::string> ReadAllowance(const YamlNode& node)
 {
-    const std::string schema{"a size allowance is {path: P, function: F or class: C (neither: the file), the sizes "
-                             "allowed (lines, nesting; functions, data; a file: lines), reason: R, approved: yes or no "
-                             "(optional)}"};
+    const std::string schema{"a size allowance is {path: P, function: F or class: C (neither: the file), allow: "
+                             "[the measures it may be over: lines, nesting; functions, data; a file: lines], "
+                             "reason: R}"};
     if (node.kind != YamlKind::Map)
         return std::unexpected{At(node) + schema};
     SizeAllowance allowance{};
     allowance.line = node.line;
+    const YamlNode* allow{};
     for (const auto& [key, value] : node.Entries())
     {
+        if (key == "lines" || key == "nesting" || key == "functions" || key == "data" || key == "approved")
+            return std::unexpected{At(value) +
+                                   "an allowance has no sizes or approved any more (the old form): " + schema};
+        if (key == "allow")
+        {
+            allow = &value;
+            continue;
+        }
         if (value.kind != YamlKind::Scalar)
             return std::unexpected{At(value) + key + " is a text: " + schema};
         if (key == "path")
@@ -337,30 +367,15 @@ std::expected<SizeAllowance, std::string> ReadAllowance(const YamlNode& node)
         }
         else if (key == "reason")
             allowance.reason = value.text;
-        else if (key == "approved" && (value.text == "yes" || value.text == "no"))
-            allowance.approved = value.text == "yes";
-        else if (key == "lines" || key == "nesting" || key == "functions" || key == "data")
-        {
-            const bool number{
-                !value.text.empty() && value.text.size() < 7 &&
-                std::all_of(value.text.begin(), value.text.end(), [](char c) { return c >= '0' && c <= '9'; })};
-            if (!number)
-                return std::unexpected{At(value) + key + " is a whole number"};
-            allowance.sizes.emplace_back(key, std::stoi(value.text));
-        }
         else
             return std::unexpected{At(value) + "unknown or malformed key '" + key + "': " + schema};
     }
-    if (allowance.path.empty() || allowance.reason.empty() || allowance.sizes.empty())
-        return std::unexpected{At(node) + "an allowance has a path, at least one size and a reason: " + schema};
-    const std::vector<std::string_view> measures{Measures(allowance.kind)};
-    for (const auto& [measure, size] : allowance.sizes)
-        if (std::find(measures.begin(), measures.end(), measure) == measures.end())
-            return std::unexpected{At(node) + "an allowance for a " +
-                                   std::string{allowance.kind == SizeKind::File       ? "file"
-                                               : allowance.kind == SizeKind::Function ? "function"
-                                                                                      : "class"} +
-                                   " has no size '" + measure + "'"};
+    if (allowance.path.empty() || allowance.reason.empty() || allow == nullptr)
+        return std::unexpected{At(node) + "an allowance has a path, the measures it allows and a reason: " + schema};
+    std::expected<std::vector<std::string>, std::string> measures{ReadMeasures(*allow, allowance.kind, schema)};
+    if (!measures)
+        return std::unexpected{measures.error()};
+    allowance.allow = std::move(*measures);
     return allowance;
 }
 

@@ -1,0 +1,4 @@
+# A size allowance in the old form, with a size: refused, so that a stale configuration does not pass unseen.
+size-allowances:
+  - {path: game/src/Sized.cpp, function: Listed, allow: [lines], reason: "existing; not yet reviewed"}
+  - {path: game/src/Sized.cpp, function: Grown, lines: 6, reason: "a table of data", approved: yes}

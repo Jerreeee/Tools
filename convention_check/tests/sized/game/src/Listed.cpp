@@ -1,4 +1,4 @@
-// A source of the fixture project whose only size finding is listed: a warning, exit code 0.
+// A source of the fixture project whose only size finding is allowed: nothing, exit code 0.
 namespace game
 {
 

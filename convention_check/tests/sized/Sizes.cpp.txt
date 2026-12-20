@@ -19,7 +19,7 @@ int Unlisted()  // expect-error: 6 lines, over 5, no allowance
     return a + b;
 }
 
-int Listed()  // expect-warning: 6 lines, listed at 6, not yet reviewed
+int Listed()  // 6 lines, over 5, allowed its lines: nothing
 {
     int a{1};
     int z{0};
@@ -29,25 +29,32 @@ int Listed()  // expect-warning: 6 lines, listed at 6, not yet reviewed
     return a + b + c + d;
 }
 
-int Approved()  // within its approved allowance of 7: nothing
+int FarOver()  // 14 lines, far over 5, allowed its lines: nothing, however large
 {
     int a{1};
     int b{2};
     int c{3};
     int d{4};
     int e{5};
-    return a + b + c + d + e;
+    int f{6};
+    int g{7};
+    int h{8};
+    int i{9};
+    int j{10};
+    int k{11};
+    int l{12};
+    return a + b + c + d + e + f + g + h + i + j + k + l;
 }
 
-int Grown()  // expect-warning: 7 lines, past its approved allowance of 6
+int ListedNested(int x)  // expect-error: allowed its lines, not its nesting of 3
 {
     int a{1};
-    int z{0};
     int b{2};
-    int c{3};
-    int d{4};
-    int e{5};
-    return a + b + c + d + e;
+    for (int i{}; i < x; ++i)
+        while (x > 0)
+            if (x == 3)
+                --x;
+    return a + b;
 }
 
 void Chain(int x)  // an else-if chain is one level, a block none: nesting 2
@@ -86,7 +93,7 @@ void WithLambda(int x)  // expect-error: a lambda's body continues the nesting o
 class Holder final
 {
 public:
-    int Long() const  // expect-warning: 6 lines, named Holder::Long, listed
+    int Long() const  // 6 lines, named Holder::Long, allowed its lines
     {
         int a{1};
         int z{0};
@@ -96,7 +103,7 @@ public:
         return a + b + c + d;
     }
 
-    void operator()()  // expect-warning: named Holder::operator(), listed
+    void operator()()  // named Holder::operator(), allowed its lines
     {
         int a{1};
         int z{0};
@@ -110,7 +117,7 @@ private:
     int m_Total{};
 };
 
-class Wide final  // expect-warning: 4 member functions, listed at 4
+class Wide final  // 4 member functions, allowed its functions
 {
 public:
     Wide() = default;
@@ -125,7 +132,7 @@ private:
     int m_Size{};
 };
 
-void Wide::Run(int x)  // expect-warning: nesting 3, listed
+void Wide::Run(int x)  // nesting 3, allowed its nesting
 {
     if (x > 0)
         for (int i{}; i < x; ++i)
@@ -143,7 +150,7 @@ struct Record  // expect-error: 3 data members, over 2
 
 struct Outer
 {
-    struct Inner  // 3 data members, within its approved allowance
+    struct Inner  // 3 data members, allowed its data
     {
         int a{};
         int b{};
