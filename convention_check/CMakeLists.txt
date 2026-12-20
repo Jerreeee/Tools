@@ -98,9 +98,10 @@ if(CONVENTION_CHECK_BUILD_TESTS)
   add_test(NAME convention_check_sizes_header
     COMMAND convention_check --config ${CONVENTION_SIZED}/.convention-check.yaml --test-expect
             --path game/include/game/Big.h ${CONVENTION_SIZED}/BigHeader.h.txt)
-  # Warnings alone leave the exit code 0; an error makes it 1 (the fixture over its file limit).
-  add_test(NAME convention_check_sizes_warnings_pass
+  # Allowed code is not reported and leaves the exit code 0; an error makes it 1 (the fixture over its limit).
+  add_test(NAME convention_check_sizes_allowed_pass
     COMMAND convention_check --config ${CONVENTION_SIZED}/.convention-check.yaml ${CONVENTION_SIZED}/game)
+  set_tests_properties(convention_check_sizes_allowed_pass PROPERTIES FAIL_REGULAR_EXPRESSION "Listed")
   add_test(NAME convention_check_sizes_errors_fail
     COMMAND convention_check --config ${CONVENTION_SIZED}/.convention-check.yaml ${CONVENTION_SIZED}/game_errors)
   set_tests_properties(convention_check_sizes_errors_fail PROPERTIES WILL_FAIL TRUE)
@@ -108,12 +109,30 @@ if(CONVENTION_CHECK_BUILD_TESTS)
     COMMAND convention_check --config ${CONVENTION_SIZED}/.convention-check.yaml --size-baseline
             ${CONVENTION_SIZED}/game_errors)
   set_tests_properties(convention_check_sizes_baseline PROPERTIES PASS_REGULAR_EXPRESSION
-    "- {path: game_errors/src/Long.cpp, function: \"Long\", lines: 6, reason: \"existing. not yet reviewed\"}")
+    "- {path: game_errors/src/Long.cpp, function: \"Long\", allow: \\[lines\\], reason: \"existing. not yet reviewed\"}")
+  # A function allowed its lines and not its nesting: the nesting alone is an error.
+  add_test(NAME convention_check_sizes_unallowed_measure
+    COMMAND convention_check --config ${CONVENTION_SIZED}/.convention-check.yaml
+            ${CONVENTION_SIZED}/game_errors/src/Nested.cpp)
+  set_tests_properties(convention_check_sizes_unallowed_measure PROPERTIES
+    PASS_REGULAR_EXPRESSION "function ListedNested has nesting 3 deep; the limit is 2"
+    FAIL_REGULAR_EXPRESSION "ListedNested has [0-9]+ lines")
   add_test(NAME convention_check_bad_allowance
     COMMAND convention_check --config ${CONVENTION_SIZED}/bad-allowance.yaml --test-expect
             ${CONVENTION_CONFIGURED}/NothingOn.cpp.txt)
   set_tests_properties(convention_check_bad_allowance PROPERTIES
-    PASS_REGULAR_EXPRESSION "line 4: an allowance for a class has no size 'lines'")
+    PASS_REGULAR_EXPRESSION "line 4: an allowance for a class has no measure 'lines'")
+  add_test(NAME convention_check_unknown_measure
+    COMMAND convention_check --config ${CONVENTION_SIZED}/unknown-measure.yaml --test-expect
+            ${CONVENTION_CONFIGURED}/NothingOn.cpp.txt)
+  set_tests_properties(convention_check_unknown_measure PROPERTIES
+    PASS_REGULAR_EXPRESSION "line 3: an allowance for a function has no measure 'width'")
+  # An allowance in the old form (sizes, approved) is refused, and the message names the new form.
+  add_test(NAME convention_check_old_allowance
+    COMMAND convention_check --config ${CONVENTION_SIZED}/old-allowance.yaml --test-expect
+            ${CONVENTION_CONFIGURED}/NothingOn.cpp.txt)
+  set_tests_properties(convention_check_old_allowance PROPERTIES
+    PASS_REGULAR_EXPRESSION "line 4: an allowance has no sizes or approved any more \\(the old form\\).*allow: \\[")
   # A configuration with a mistake is refused, with the line.
   add_test(NAME convention_check_bad_rule
     COMMAND convention_check --config ${CONVENTION_CONFIGURED}/bad-rule.yaml --test-expect

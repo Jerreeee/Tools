@@ -4,9 +4,9 @@
 //   convention_check [--config FILE] [--fix] [--exclude PATH]... [PATH...]
 //                                       no PATH: the configuration's paths
 //   convention_check [--config FILE] --size-baseline [PATH...]
-//                                       size-allowances entries for every size over a limit today
+//                                       size-allowances entries for everything over a limit today
 //   convention_check [--config FILE] --test-expect [--area DIR | --path PATH] FILE...
-//                                       lines marked expect-error / expect-warning must be exactly the reported ones
+//                                       lines marked expect-error must be exactly the reported ones
 //   convention_check [--config FILE] --test-fix INPUT EXPECTED
 //                                       --fix on INPUT must give EXPECTED
 //   convention_check --list-rules       every rule, with its options
@@ -29,12 +29,11 @@
 // * FunctionRules: Try and Get names, noexcept. ClassRules: final, the order in a class.
 // * FileRules: file names, #pragma once, the order and spelling of includes, namespaces.
 // * SizeRules: the length and nesting of functions, the members of classes, the lines of files. Over a limit is an
-//   error, unless `size-allowances` lists the code: then it is a warning (or nothing, within an approved allowance).
+//   error, unless `size-allowances` allows the code that measure: then it is not reported, however large it grows.
 //   What the rules know about the project's types (TypeFacts) is collected from all its files first.
 //
 // --area gives a fixture file the rules of that area; --path makes it the file at that path (file rules
-// included). Exit code: 0 clean, 1 violations found or a test failed, 2 usage, configuration or I/O error. Size
-// warnings are printed as "path:line: warning: ..." and leave the exit code 0: they ask the owner, they do not fail.
+// included). Exit code: 0 clean, 1 violations found or a test failed, 2 usage, configuration or I/O error.
 //
 // --fix rewrites the files in place: braces first, then declarations and east const. It keeps the indentation right
 // for code that clang-format already formatted; run clang-format on the fixed files afterwards, and build: a value
@@ -297,8 +296,7 @@ void Print(const fs::path& path, std::string_view relative, const std::vector<Vi
 {
     const std::string name{relative.empty() ? path.string() : std::string{relative}};
     for (const Violation& v : violations)
-        std::printf("%s:%d: %s%s%s\n", name.c_str(), v.line, v.warning ? "warning: " : "", v.message.c_str(),
-                    rules.Suffix(v.rule).c_str());
+        std::printf("%s:%d: %s%s\n", name.c_str(), v.line, v.message.c_str(), rules.Suffix(v.rule).c_str());
 }
 
 int RunCheck(const Config& config, std::vector<fs::path> paths, const std::vector<fs::path>& excludes, bool fix)
@@ -316,7 +314,6 @@ int RunCheck(const Config& config, std::vector<fs::path> paths, const std::vecto
         return 2;
     const Project project{CollectProject(config, files)};
     std::size_t total{};
-    std::size_t warnings{};
     std::size_t fixedFiles{};
     for (const fs::path& path : files)
     {
@@ -345,10 +342,7 @@ int RunCheck(const Config& config, std::vector<fs::path> paths, const std::vecto
             }
         }
         Print(path, relative, violations, rules);
-        const auto warned =
-            std::count_if(violations.begin(), violations.end(), [](const Violation& v) { return v.warning; });
-        warnings += std::size_t(warned);
-        total += violations.size() - std::size_t(warned);
+        total += violations.size();
     }
     if (fixedFiles > 0)
         std::printf("convention_check: fixed %zu file(s); run clang-format on them and build\n", fixedFiles);
@@ -357,14 +351,10 @@ int RunCheck(const Config& config, std::vector<fs::path> paths, const std::vecto
         const std::string document{config.DocumentFile().empty() ? std::string{} : " (" + config.DocumentFile() + ")"};
         std::printf("convention_check: %zu violation(s) of the coding conventions%s\n", total, document.c_str());
     }
-    if (warnings > 0)
-        std::printf("convention_check: %zu size warning(s), allowed in the configuration's size-allowances for now: "
-                    "they do not fail the check; ask the owner about them, never restructure on your own\n",
-                    warnings);
     return total > 0 ? 1 : 0;
 }
 
-// Prints a size-allowances entry for every file, function and class over a size limit today, at its size today.
+// Prints a size-allowances entry for every file, function and class over a size limit today, with the measures.
 int RunSizeBaseline(const Config& config, std::vector<fs::path> paths)
 {
     if (paths.empty())
@@ -388,8 +378,7 @@ int RunSizeBaseline(const Config& config, std::vector<fs::path> paths)
     return 0;
 }
 
-// Every line containing "expect-error" must be reported as an error, every line containing "expect-warning" as a
-// warning, and nothing else. The type facts come from the fixtures,
+// Every line containing "expect-error" must be reported, and nothing else. The type facts come from the fixtures,
 // the project files from the configuration's paths. `playedPath`: the file each fixture plays (empty: none, no
 // file rules); `area`: the area whose rules apply when there is none.
 int RunTestExpect(const Config& config, const std::vector<fs::path>& files, std::string_view area,
@@ -414,33 +403,30 @@ int RunTestExpect(const Config& config, const std::vector<fs::path>& files, std:
     for (std::size_t i{}; i < files.size(); ++i)
     {
         const std::string fixture{files[i].string()};
-        std::set<std::pair<int, bool>> expected{};  // line, warning
+        std::set<int> expected{};
         for (const Token& t : Tokenize(sources[i]))
         {
             if (t.kind != TokenKind::Comment && t.kind != TokenKind::Preprocessor)
                 continue;
             if (t.text.find("expect-error") != std::string_view::npos)
-                expected.insert({t.line, false});
-            if (t.text.find("expect-warning") != std::string_view::npos)
-                expected.insert({t.line, true});
+                expected.insert(t.line);
         }
-        std::set<std::pair<int, bool>> reported{};
+        std::set<int> reported{};
         for (const Violation& v : CheckSource(sources[i], playedPath, rules, project, config.SizeAllowances()))
         {
-            reported.insert({v.line, v.warning});
-            if (!expected.contains({v.line, v.warning}))
+            reported.insert(v.line);
+            if (!expected.contains(v.line))
             {
-                std::printf("%s:%d: unexpected %s: %s%s\n", fixture.c_str(), v.line, v.warning ? "warning" : "error",
-                            v.message.c_str(), rules.Suffix(v.rule).c_str());
+                std::printf("%s:%d: unexpected error: %s%s\n", fixture.c_str(), v.line, v.message.c_str(),
+                            rules.Suffix(v.rule).c_str());
                 ++failures;
             }
         }
-        for (const auto& [line, warning] : expected)
+        for (const int line : expected)
         {
-            if (!reported.contains({line, warning}))
+            if (!reported.contains(line))
             {
-                std::printf("%s:%d: expected %s, none reported\n", fixture.c_str(), line,
-                            warning ? "a warning" : "an error");
+                std::printf("%s:%d: expected an error, none reported\n", fixture.c_str(), line);
                 ++failures;
             }
         }

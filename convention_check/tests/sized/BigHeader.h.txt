@@ -1,4 +1,4 @@
-#pragma once  // expect-warning: 12 lines, over the limit of 10 for a header, allowed at 20 (not yet reviewed)
+#pragma once  // 11 lines, over the limit of 10 for a header, allowed its lines: nothing
 // Fixture for convention_check --test-expect (not compiled): played as game/include/game/Big.h.
 
 namespace game

@@ -9,16 +9,17 @@ rules:
   sizes.file: {source-lines: 60, header-lines: 10}
 
 size-allowances:
-  - {path: game/src/Sized.cpp, function: Listed, lines: 6, reason: "existing; not yet reviewed"}
-  - {path: game/src/Listed.cpp, function: Listed, lines: 6, reason: "existing; not yet reviewed"}
-  - {path: game/src/Sized.cpp, function: Approved, lines: 7, reason: "a table of data", approved: yes}
-  - {path: game/src/Sized.cpp, function: Grown, lines: 6, reason: "a table of data", approved: yes}
-  - {path: game/src/Sized.cpp, function: Chain, lines: 9, reason: "a test of nesting", approved: yes}
-  - {path: game/src/Sized.cpp, function: "Holder::Long", lines: 6, reason: "existing; not yet reviewed"}
-  - {path: game/src/Sized.cpp, function: "Holder::operator()", lines: 6, reason: "existing; not yet reviewed"}
-  - {path: game/src/Sized.cpp, function: "Wide::Run", nesting: 3, reason: "existing; not yet reviewed"}
-  - {path: game/src/Sized.cpp, class: Wide, functions: 4, reason: "existing; not yet reviewed"}
-  - {path: game/src/Sized.cpp, class: "Outer::Inner", data: 3, reason: "plain data of a record", approved: yes}
+  - {path: game/src/Sized.cpp, function: Listed, allow: [lines], reason: "existing; not yet reviewed"}
+  - {path: game/src/Listed.cpp, function: Listed, allow: [lines], reason: "existing; not yet reviewed"}
+  - {path: game/src/Sized.cpp, function: FarOver, allow: [lines], reason: "a table of data"}
+  - {path: game/src/Sized.cpp, function: ListedNested, allow: [lines], reason: "a table of data"}
+  - {path: game_errors/src/Nested.cpp, function: ListedNested, allow: [lines], reason: "a table of data"}
+  - {path: game/src/Sized.cpp, function: Chain, allow: [lines], reason: "a test of nesting"}
+  - {path: game/src/Sized.cpp, function: "Holder::Long", allow: [lines], reason: "existing; not yet reviewed"}
+  - {path: game/src/Sized.cpp, function: "Holder::operator()", allow: [lines], reason: "existing; not yet reviewed"}
+  - {path: game/src/Sized.cpp, function: "Wide::Run", allow: [nesting], reason: "existing; not yet reviewed"}
+  - {path: game/src/Sized.cpp, class: Wide, allow: [functions], reason: "existing; not yet reviewed"}
+  - {path: game/src/Sized.cpp, class: "Outer::Inner", allow: [data], reason: "plain data of a record"}
   - path: game/include/game/Big.h
-    lines: 20
+    allow: [lines]
     reason: "existing; not yet reviewed"
