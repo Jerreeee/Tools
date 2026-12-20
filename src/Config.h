@@ -40,18 +40,17 @@ enum class SizeKind
     Class,
 };
 
-/// An entry of `size-allowances`: a file, function or class whose size the owner allows over a limit of the sizes
-/// rules. `sizes` holds the measures it allows and how far (lines and nesting for a function, functions and data
-/// for a class, lines for a file); a measure it does not name keeps the limit. Code within an approved allowance is
-/// not reported; any other listed code over a limit is a warning, not an error.
+/// An entry of `size-allowances`: a file, function or class the owner allows over a limit of the sizes rules, with
+/// no number. `allow` holds the measures it may be over (lines and nesting for a function, functions and data for a
+/// class, lines for a file): over those it is never reported, however large it grows; a measure it does not name
+/// keeps the limit.
 struct SizeAllowance
 {
     std::string path{};  // relative to the root, with '/'
     SizeKind kind{};
     std::string name{};  // the function or class as convention_check names it; empty for a file
-    std::vector<std::pair<std::string, int>> sizes{};
+    std::vector<std::string> allow{};
     std::string reason{};
-    bool approved{};
     int line{};  // in the configuration
 };
 

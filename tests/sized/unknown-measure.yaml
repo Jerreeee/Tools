@@ -1,0 +1,3 @@
+# A size allowance that allows a measure no kind has.
+size-allowances:
+  - {path: game/src/Sized.cpp, function: Listed, allow: [width], reason: "existing; not yet reviewed"}

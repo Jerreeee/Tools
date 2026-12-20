@@ -8,7 +8,6 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -365,8 +364,8 @@ std::string Amount(std::string_view measure, int value)
 }
 
 constexpr std::string_view ASK_OWNER{
-    "Tell the owner and ask whether to investigate it, or whether this size is right (then it becomes an allowance "
-    "in .convention-check.yaml)."};
+    "Tell the owner and ask whether to investigate it, or whether it may be over this limit (then it becomes an "
+    "allowance in .convention-check.yaml, and is not reported again)."};
 
 }  // namespace
 
@@ -387,41 +386,24 @@ std::vector<Violation> CheckSizes(const std::vector<SizeFinding>& findings, std:
     std::vector<Violation> out{};
     for (const SizeFinding& finding : findings)
     {
-        const auto allowance =
-            std::find_if(allowances.begin(), allowances.end(), [&](const SizeAllowance& a)
-                         { return a.path == path && a.kind == finding.kind && a.name == finding.name; });
-        std::optional<int> allowed{};
-        if (allowance != allowances.end())
-        {
-            for (const auto& [measure, size] : allowance->sizes)
-                if (measure == finding.measure)
-                    allowed = size;
-        }
-        const std::string what{std::string{Describe(finding.kind)} + (finding.name.empty() ? "" : " " + finding.name) +
-                               " has " + Amount(finding.measure, finding.value) + "; the limit is " +
-                               std::to_string(finding.limit)};
+        const bool allowed{std::any_of(allowances.begin(), allowances.end(),
+                                       [&](const SizeAllowance& a)
+                                       {
+                                           return a.path == path && a.kind == finding.kind && a.name == finding.name &&
+                                                  std::find(a.allow.begin(), a.allow.end(), finding.measure) !=
+                                                      a.allow.end();
+                                       })};
+        if (allowed)
+            continue;
         Violation v{};
         v.line = finding.line;
         v.rule = finding.rule;
-        if (!allowed)
-        {
-            v.message = what +
-                        ", and .convention-check.yaml has no allowance for it. SIZE ERROR: do not refactor, "
-                        "split or restructure because of this on your own. " +
-                        std::string{ASK_OWNER} +
-                        " Until the owner agrees to an allowance or the code is designed smaller, the edit stays "
-                        "refused.";
-            out.push_back(std::move(v));
-            continue;
-        }
-        if (allowance->approved && finding.value <= *allowed)
-            continue;
-        v.warning = true;
-        const std::string standing{finding.value > *allowed
-                                       ? ", and it has grown past its allowance of " + std::to_string(*allowed)
-                                       : ", allowed at " + std::to_string(*allowed) + " (" + allowance->reason + ")"};
-        v.message = what + standing + ". SIZE WARNING ONLY: do not refactor, split or restructure because of this. " +
-                    std::string{ASK_OWNER};
+        v.message = std::string{Describe(finding.kind)} + (finding.name.empty() ? "" : " " + finding.name) + " has " +
+                    Amount(finding.measure, finding.value) + "; the limit is " + std::to_string(finding.limit) +
+                    ", and .convention-check.yaml does not allow it over that limit. SIZE ERROR: do not refactor, "
+                    "split or restructure because of this on your own. " +
+                    std::string{ASK_OWNER} +
+                    " Until the owner allows it or the code is designed smaller, the edit stays refused.";
         out.push_back(std::move(v));
     }
     return out;
@@ -433,7 +415,7 @@ std::vector<std::string> AllowanceEntries(const std::vector<SizeFinding>& findin
     {
         SizeKind kind{};
         std::string name{};
-        std::vector<std::pair<std::string_view, int>> sizes{};
+        std::vector<std::string_view> measures{};
     };
     std::vector<Entry> entries{};
     for (const SizeFinding& finding : findings)
@@ -445,27 +427,24 @@ std::vector<std::string> AllowanceEntries(const std::vector<SizeFinding>& findin
             entries.push_back({finding.kind, finding.name, {}});
             entry = entries.end() - 1;
         }
-        auto size = std::find_if(entry->sizes.begin(), entry->sizes.end(),
-                                 [&](const auto& s) { return s.first == finding.measure; });
-        if (size == entry->sizes.end())
-            entry->sizes.emplace_back(finding.measure, finding.value);
-        else
-            size->second = std::max(size->second, finding.value);
+        if (std::find(entry->measures.begin(), entry->measures.end(), finding.measure) == entry->measures.end())
+            entry->measures.push_back(finding.measure);
     }
     std::vector<std::string> out{};
     for (Entry& entry : entries)
     {
         // lines before nesting, functions before data
         const auto rank = [](std::string_view measure) { return measure == "lines" || measure == "functions" ? 0 : 1; };
-        std::stable_sort(entry.sizes.begin(), entry.sizes.end(),
-                         [&](const auto& a, const auto& b) { return rank(a.first) < rank(b.first); });
+        std::stable_sort(entry.measures.begin(), entry.measures.end(),
+                         [&](std::string_view a, std::string_view b) { return rank(a) < rank(b); });
         std::string line{"  - {path: " + std::string{path}};
         if (entry.kind != SizeKind::File)
             line +=
                 std::string{entry.kind == SizeKind::Function ? ", function: " : ", class: "} + "\"" + entry.name + "\"";
-        for (const auto& [measure, value] : entry.sizes)
-            line += ", " + std::string{measure} + ": " + std::to_string(value);
-        out.push_back(line + ", reason: \"existing; not yet reviewed\"}");
+        line += ", allow: [";
+        for (std::size_t i{}; i < entry.measures.size(); ++i)
+            line += (i == 0 ? "" : ", ") + std::string{entry.measures[i]};
+        out.push_back(line + "], reason: \"existing; not yet reviewed\"}");
     }
     return out;
 }
