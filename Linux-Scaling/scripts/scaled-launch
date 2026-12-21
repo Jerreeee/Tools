@@ -101,19 +101,16 @@ RESOLUTION=$(xrandr 2>/dev/null | grep '\*' | head -1 | awk '{print $1}')
 RES_HEIGHT=$(echo "$RESOLUTION" | cut -d'x' -f2)
 
 # Pick the right scale factor based on resolution
-if echo "$SCALES" | grep -q '/'; then
-    # Multi-resolution format: scale_1080p / scale_4k
-    SCALE_1080=$(echo "$SCALES" | cut -d'/' -f1 | tr -d '[:space:]')
-    SCALE_4K=$(echo "$SCALES" | cut -d'/' -f2 | tr -d '[:space:]')
-
-    if [[ "$RES_HEIGHT" -ge 2160 ]]; then
-        SCALE="$SCALE_4K"
-    else
-        SCALE="$SCALE_1080"
-    fi
+#   3 columns: scale_1080p / scale_1440p / scale_4k
+#   2 columns: scale_1080p / scale_4k   (1440p uses the 1080p column)
+#   1 column:  one factor for all resolutions
+IFS='/' read -r -a COLS <<< "$(echo "$SCALES" | tr -d '[:space:]')"
+if [[ "${RES_HEIGHT:-0}" -ge 2160 ]]; then
+    SCALE="${COLS[-1]}"
+elif [[ "${RES_HEIGHT:-0}" -ge 1440 && ${#COLS[@]} -ge 3 ]]; then
+    SCALE="${COLS[1]}"
 else
-    # Single scale factor for all resolutions
-    SCALE=$(echo "$SCALES" | tr -d '[:space:]')
+    SCALE="${COLS[0]}"
 fi
 
 # Skip if scale is 1.0 (no adjustment needed)

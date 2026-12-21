@@ -12,6 +12,10 @@
 
 set -euo pipefail
 
+# Scale factors are written with a dot ("1.5"). A locale with a decimal comma
+# (de_BE, nl_BE, fr_BE...) would make awk print "1,5" and read "1.3" as 1.
+export LC_NUMERIC=C
+
 CONFIG="$HOME/.config/app-scaling/scales.conf"
 OVERRIDE="$HOME/.config/app-scaling/scales.override"
 GLOBAL_SCALE_FILE="$HOME/.config/app-scaling/global-scale"
@@ -305,19 +309,21 @@ cmd_test() {
     RESOLUTION=$(xrandr 2>/dev/null | grep '\*' | head -1 | awk '{print $1}')
     RES_HEIGHT=$(echo "$RESOLUTION" | cut -d'x' -f2)
 
-    if echo "$SCALES" | grep -q '/'; then
-        SCALE_1080=$(echo "$SCALES" | cut -d'/' -f1 | tr -d '[:space:]')
-        SCALE_4K=$(echo "$SCALES" | cut -d'/' -f2 | tr -d '[:space:]')
-        if [[ "$RES_HEIGHT" -ge 2160 ]]; then
-            SCALE="$SCALE_4K"
-            RES_LABEL="4K"
-        else
-            SCALE="$SCALE_1080"
-            RES_LABEL="1080p"
-        fi
-    else
-        SCALE=$(echo "$SCALES" | tr -d '[:space:]')
+    # 3 columns: 1080p / 1440p / 4K; 2 columns: 1080p / 4K; 1 column: all
+    local -a COLS
+    IFS='/' read -r -a COLS <<< "$(echo "$SCALES" | tr -d '[:space:]')"
+    if [[ ${#COLS[@]} -eq 1 ]]; then
+        SCALE="${COLS[0]}"
         RES_LABEL="all"
+    elif [[ "${RES_HEIGHT:-0}" -ge 2160 ]]; then
+        SCALE="${COLS[-1]}"
+        RES_LABEL="4K"
+    elif [[ "${RES_HEIGHT:-0}" -ge 1440 && ${#COLS[@]} -ge 3 ]]; then
+        SCALE="${COLS[1]}"
+        RES_LABEL="1440p"
+    else
+        SCALE="${COLS[0]}"
+        RES_LABEL="1080p"
     fi
 
     echo "App:        $app"
@@ -426,21 +432,10 @@ cmd_global() {
                     continue
                 fi
 
-                # Adjust scale factors
+                # Adjust scale factors: multiply every column (1, 2 or 3) by the ratio
                 local new_scales
-                if echo "$scales" | grep -q '/'; then
-                    local s1 s2 new_s1 new_s2
-                    s1=$(echo "$scales" | cut -d'/' -f1 | tr -d '[:space:]')
-                    s2=$(echo "$scales" | cut -d'/' -f2 | tr -d '[:space:]')
-                    new_s1=$(awk "BEGIN {printf \"%.1f\", $s1 * $ratio}")
-                    new_s2=$(awk "BEGIN {printf \"%.1f\", $s2 * $ratio}")
-                    new_scales="$new_s1 / $new_s2"
-                else
-                    local s new_s
-                    s=$(echo "$scales" | tr -d '[:space:]')
-                    new_s=$(awk "BEGIN {printf \"%.1f\", $s * $ratio}")
-                    new_scales="$new_s"
-                fi
+                new_scales=$(echo "$scales" | tr -d '[:space:]' | awk -F'/' -v r="$ratio" \
+                    '{ for (i = 1; i <= NF; i++) printf "%s%.1f", (i > 1 ? " / " : ""), $i * r }')
 
                 # Reconstruct the line preserving formatting
                 local padding
@@ -514,6 +509,7 @@ cmd_set() {
         echo "Examples:" >&2
         echo "  app-scaling set code 2.5              # single factor for all resolutions" >&2
         echo "  app-scaling set code 1.0/2.5          # 1080p / 4K factors" >&2
+        echo "  app-scaling set code 1.0/1.3/2.5      # 1080p / 1440p / 4K factors" >&2
         exit 1
     fi
 
@@ -541,14 +537,7 @@ cmd_set() {
 
     # Format the scale value with spaces around /
     local formatted_scale
-    if echo "$scale" | grep -q '/'; then
-        local s1 s2
-        s1=$(echo "$scale" | cut -d'/' -f1)
-        s2=$(echo "$scale" | cut -d'/' -f2)
-        formatted_scale="$s1 / $s2"
-    else
-        formatted_scale="$scale"
-    fi
+    formatted_scale=$(echo "$scale" | sed 's|/| / |g')
 
     # Build the new line preserving alignment
     local new_line
