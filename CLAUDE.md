@@ -15,7 +15,7 @@ On a 4K monitor (3840x2160) with GNOME's 150% fractional scaling enabled, GTK/GN
 
 A per-app scaling system that:
 1. Lets you set a custom scale factor for each app individually
-2. Auto-detects the current resolution and picks the right scale (e.g., no scaling on 1080p, 1.4x on 4K)
+2. Auto-detects the current resolution and picks the right scale (e.g., no scaling on 1080p, 1.3x on 1440p, 1.4x on 4K)
 3. Works both from the terminal AND from the GNOME app launcher ("Show Apps" / Activities)
 4. Supports all major Linux UI toolkits: GTK, Qt, Electron, and Wine
 5. Can change GNOME's global fractional scaling and automatically adjust per-app factors to compensate
@@ -191,19 +191,22 @@ wine = 3.0
 # electron = 1.0
 
 [apps]
-# Format: app-name = scale_1080p / scale_4k : toolkit
+# Format: app-name = scale_1080p / scale_1440p / scale_4k : toolkit
+# Or:     app-name = scale_1080p / scale_4k : toolkit   (1440p uses the 1080p factor)
 # Or:     app-name = scale : toolkit               (single factor for all resolutions)
 # Or:     app-name = : toolkit                      (use toolkit default from [defaults])
 #
 # Supported toolkits: gtk | qt | electron | wine
 # Comment out with # to disable an app
 
-code          = 1.0 / 1.4 : electron
+code          = 1.0 / 1.3 / 1.4 : electron
 google-chrome = 1.0 / 1.2 : electron
 notepad-plus-plus = : wine              # uses wine default (3.0)
 ```
 
-**Resolution detection**: uses `xrandr` to find the active resolution height. If >= 2160px, uses the 4K scale factor; otherwise uses the 1080p factor.
+**Resolution detection**: uses `xrandr` to find the active resolution height. If >= 2160px, uses the 4K factor (the last column); if >= 1440px and the line has three columns, the 1440p factor (the middle one); otherwise the 1080p factor (the first).
+
+**Decimal point**: factors are always written with a dot (`1.5`). `app-scaling` sets `LC_NUMERIC=C` for itself, because with a decimal-comma locale (`de_BE`, `nl_BE`, …) awk would print `1,5` and read `1.3` as `1`. `scaled-launch` does not, since that would leak into the app it starts.
 
 **Override file**: If `~/.config/app-scaling/scales.override` exists, `scaled-launch` uses it instead of `scales.conf`. Created by `app-scaling global --no-save`.
 
@@ -236,7 +239,7 @@ app-scaling global 150 --relative
 2. Calculates ratio: `old_percentage / new_percentage` (e.g., 150/100 = 1.5)
 3. Multiplies every non-Wine app's scale factor(s) by this ratio
 4. **Wine apps are excluded** — Wine DPI is absolute and independent of GNOME scaling
-5. Both the 1080p and 4K columns are multiplied
+5. Every column (1080p, 1440p, 4K) is multiplied
 6. Example: VS Code `1.0 / 1.4` with ratio 1.5 becomes `1.5 / 2.1`
 
 ### How `--no-save` works
@@ -362,7 +365,8 @@ sed -i 's/"LogPixels"=dword:[0-9a-fA-F]*/"LogPixels"=dword:00000060/' \
 
 2. Add a line to the `[apps]` section in `~/.config/app-scaling/scales.conf`:
    ```ini
-   appname = 1.0 / 1.5 : electron   # scale_1080p / scale_4k : toolkit
+   appname = 1.0 / 1.2 / 1.5 : electron   # scale_1080p / scale_1440p / scale_4k : toolkit
+   appname = 1.0 / 1.5 : electron         # scale_1080p / scale_4k (1440p uses 1.0)
    # or for a single scale factor on all resolutions:
    appname = 3.0 : wine
    # or to use the toolkit default from [defaults]:
